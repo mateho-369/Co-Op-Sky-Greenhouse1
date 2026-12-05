@@ -103,13 +103,13 @@ local function buildPetModel(petKey: string): (Model, { Part })
 	-- Tail
 	local tail = Instance.new("Part")
 	tail.Name = "Tail"
-	tail.Size = Vector3.new(bodySize * 2, bodySize * 0.4, bodySize * 0.4)
+	tail.Size = Vector3.new(bodySize * 0.4, bodySize * 0.4, bodySize * 2)
 	tail.Shape = Enum.PartType.Cylinder
 	tail.Material = Enum.Material.SmoothPlastic
 	tail.Color = petType.wingColor
 	tail.Anchored = true
 	tail.CanCollide = false
-	tail.CFrame = CFrame.new(0, bodySize * 0.2, bodySize * 1.4) * CFrame.Angles(0, math.rad(90), 0)
+	tail.CFrame = CFrame.new(0, bodySize * 0.2, bodySize * 1.4)
 	tail.Parent = model
 
 	model.Parent = Workspace
@@ -170,16 +170,14 @@ local function onHeartbeat(dt: number)
 
 			local currentPos = pet.model:GetPivot().Position
 			local newPos = currentPos:Lerp(target, math.clamp(dt * petType.flightSpeed * 0.12, 0, 1))
-			local heading = Vector3.new(-math.sin(angle), 0, math.cos(angle))
-			local pivotCF = CFrame.lookAt(newPos, newPos + heading)
-			pet.model:PivotTo(pivotCF)
+			pet.model:PivotTo(CFrame.new(newPos))
 
 			-- Flap the wings around their rest angle.
 			for index, wing in ipairs(pet.wings) do
-				local side = if index == 1 then 1 else -1
+				local side = index == 1 and 1 or -1
 				local rest = side * math.rad(30)
 				local wingAngle = rest + side * flap * math.rad(45)
-				wing.CFrame = pivotCF
+				wing.CFrame = pet.model:GetPivot()
 					* CFrame.new(side * (petType.bodySize + petType.wingSize * 0.3), petType.bodySize * 0.4, 0)
 					* CFrame.Angles(0, 0, wingAngle)
 			end
@@ -215,52 +213,28 @@ local function onBuyPet(player: Player, petKey: string)
 	notify(player, "You bought and summoned the " .. petType.name .. "!", "Success")
 end
 
-local function onTogglePet(player: Player, requestedKey: any)
+local function onTogglePet(player: Player)
 	local data = DataManager.GetData(player)
 	if not data then return end
 	local owned: { string } = {}
-	for _, key in ipairs(GameConfig.PetShop) do
-		if data.pets[key] then
-			table.insert(owned, key)
-		end
+	for key in pairs(data.pets) do
+		table.insert(owned, key)
 	end
 	if #owned == 0 then
 		notify(player, "Buy a pet from the Pet Shop first!", "Warning")
 		return
 	end
-
-	-- Explicit pet toggle (from Pet Shop Summon/Dismiss button)
-	if type(requestedKey) == "string" and data.pets[requestedKey] then
-		if pets[player] then
-			despawnPet(player)
-		end
-		if data.activePet == requestedKey then
-			DataManager.SetActivePet(player, nil)
-			DataManager.NotifyChanged(player)
-			DataManager.SavePlayer(player)
-			pushPetState(player)
-			notify(player, "Pet returned to its nest.", "Info")
-		else
-			DataManager.SetActivePet(player, requestedKey)
-			DataManager.NotifyChanged(player)
-			DataManager.SavePlayer(player)
-			spawnPet(player, requestedKey)
-			pushPetState(player)
-		end
-		return
-	end
-
-	-- Quick bar cycle: owned[1] -> owned[2] -> ... -> nil (dismissed)
 	if pets[player] then
+		-- Despawn current pet and pick a different one (cycle to next).
 		despawnPet(player)
-		local currentIndex: number? = nil
-		for i, key in ipairs(owned) do
-			if key == data.activePet then
-				currentIndex = i
+		local current = data.activePet
+		local nextPet = nil
+		for _, key in ipairs(owned) do
+			if key ~= current then
+				nextPet = key
 				break
 			end
 		end
-		local nextPet = if currentIndex and currentIndex < #owned then owned[currentIndex + 1] else nil
 		if nextPet then
 			DataManager.SetActivePet(player, nextPet)
 			DataManager.NotifyChanged(player)
@@ -268,9 +242,7 @@ local function onTogglePet(player: Player, requestedKey: any)
 			spawnPet(player, nextPet)
 			pushPetState(player)
 			local petType = GameConfig.GetPetType(nextPet)
-			if petType then
-				notify(player, petType.name .. " is now flying with you!", "Success")
-			end
+			notify(player, petType.name .. " is now flying with you!", "Success")
 		else
 			DataManager.SetActivePet(player, nil)
 			DataManager.NotifyChanged(player)
@@ -279,12 +251,16 @@ local function onTogglePet(player: Player, requestedKey: any)
 			notify(player, "Pet returned to its nest.", "Info")
 		end
 	else
-		local targetKey = if data.activePet and data.pets[data.activePet] then data.activePet else owned[1]
-		DataManager.SetActivePet(player, targetKey)
-		DataManager.NotifyChanged(player)
-		DataManager.SavePlayer(player)
-		spawnPet(player, targetKey)
-		pushPetState(player)
+		local active = data.activePet
+		if active then
+			spawnPet(player, active)
+		else
+			spawnPet(player, owned[1])
+			DataManager.SetActivePet(player, owned[1])
+			DataManager.NotifyChanged(player)
+			DataManager.SavePlayer(player)
+			pushPetState(player)
+		end
 	end
 end
 

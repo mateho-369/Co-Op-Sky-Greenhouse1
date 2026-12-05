@@ -262,7 +262,7 @@ local function ensureIsland()
 		local path = Instance.new("Part")
 		path.Name = "PathStone" .. tostring(index)
 		path.Size = Vector3.new(4, 0.4, 3)
-		path.Position = pos + Vector3.new((math.random() - 0.5) * 1.2, 0, 0)
+		path.Position = pos + Vector3.new(math.random(-0.6, 0.6), 0, 0)
 		path.Material = Enum.Material.SmoothPlastic
 		path.Color = if index % 2 == 0 then GameConfig.Visual.stoneDark else GameConfig.Visual.stone
 		path.Anchored = true
@@ -367,16 +367,16 @@ local function ensureIsland()
 
 	Lighting.GlobalShadows = true
 
-	-- Move or create the SpawnLocation in the World Lobby (so players gather there)
+	-- Move or create the SpawnLocation on top of the island
 	local spawn = Workspace:FindFirstChild("SpawnLocation")
 	if spawn and spawn:IsA("SpawnLocation") then
-		spawn.Position = GameConfig.World.lobbySpawn
+		spawn.Position = Vector3.new(0, topY + 1, 0)
 		spawn.Anchored = true
 	else
 		local s = Instance.new("SpawnLocation")
 		s.Name      = "SpawnLocation"
 		s.Size      = Vector3.new(6, 1, 6)
-		s.Position  = GameConfig.World.lobbySpawn
+		s.Position  = Vector3.new(0, topY + 1, 0)
 		s.Anchored  = true
 		s.Neutral   = true
 		s.BrickColor = BrickColor.new("Bright green")
@@ -544,8 +544,8 @@ local function ensureGreenhouseRoof()
 
 	-- Glass roof panels (transparent, with metal frames)
 	local roofY = topY + 7
-	for _, sideX in ipairs({ -1, 1 }) do
-		for _, sideZ in ipairs({ -1, 1 }) do
+	for sideX in ipairs({ -1, 1 }) do
+		for sideZ in ipairs({ -1, 1 }) do
 			local panel = Instance.new("Part")
 			panel.Name = "GlassPanel" .. tostring(sideX) .. tostring(sideZ)
 			panel.Size = Vector3.new(gridSpanX / 2 + 0.4, 0.5, gridSpanZ / 2 + 0.4)
@@ -597,7 +597,7 @@ local function ensureGreenhouseRoof()
 	local halfX = gridSpanX / 2 + 1.5
 	local halfZ = gridSpanZ / 2 + 1.5
 	-- Fence along the X edges (front/back)
-	for _, sideZ in ipairs({ -1, 1 }) do
+	for sideZ in ipairs({ -1, 1 }) do
 		for i = -8, 8 do
 			local picket = Instance.new("Part")
 			picket.Name = "Picket"
@@ -611,7 +611,7 @@ local function ensureGreenhouseRoof()
 		end
 	end
 	-- Fence along the Z edges (left/right)
-	for _, sideX in ipairs({ -1, 1 }) do
+	for sideX in ipairs({ -1, 1 }) do
 		for i = -2, 2 do
 			local picket = Instance.new("Part")
 			picket.Name = "Picket"
@@ -718,37 +718,27 @@ local function spawnCropPickup(plot: PlotState, cropName: string, mutation: stri
 	part.AssemblyLinearVelocity = Vector3.new(0, 10, 0)
 	part.Parent = Workspace
 
-	-- Wooden crate frame (visual, welded to the physics part)
+	-- Wooden crate frame (visual, follows the physics part)
 	local crateFrame = Instance.new("Part")
 	crateFrame.Name = "CrateFrame"
 	crateFrame.Size = Vector3.new(2, 2, 2)
-	crateFrame.CFrame = part.CFrame
 	crateFrame.Material = Enum.Material.SmoothPlastic
 	crateFrame.Color = GameConfig.Visual.wood
 	crateFrame.CanCollide = false
-	crateFrame.Anchored = false
+	crateFrame.Anchored = true
 	crateFrame.Massless = true
 	crateFrame.Parent = part
-	local frameWeld = Instance.new("WeldConstraint")
-	frameWeld.Part0 = part
-	frameWeld.Part1 = crateFrame
-	frameWeld.Parent = part
 
 	-- Colored fruit crate insert (the visible fruit)
 	local crateInsert = Instance.new("Part")
 	crateInsert.Name = "CrateInsert"
 	crateInsert.Size = Vector3.new(1.6, 1.6, 1.6)
-	crateInsert.CFrame = part.CFrame
 	crateInsert.Material = Enum.Material.SmoothPlastic
 	crateInsert.Color = crop.color
 	crateInsert.CanCollide = false
-	crateInsert.Anchored = false
+	crateInsert.Anchored = true
 	crateInsert.Massless = true
 	crateInsert.Parent = part
-	local insertWeld = Instance.new("WeldConstraint")
-	insertWeld.Part0 = part
-	insertWeld.Part1 = crateInsert
-	insertWeld.Parent = part
 
 	attachPickupTouch(part)
 end
@@ -837,19 +827,6 @@ local function onBuyTool(player: Player, toolName: string)
 	notify(player, tool.name .. " → " .. next.name .. "!", "Success")
 end
 
-local function onRebirth(player: Player)
-	local data = DataManager.GetData(player)
-	if not data then return end
-	if not DataManager.CanRebirth(data) then
-		notify(player, "Need " .. tostring(GameConfig.Economy.rebirthCost) .. " coins to Rebirth!", "Warning")
-		return
-	end
-	if DataManager.Rebirth(player) then
-		notify(player, "Sky Ascension! Permanent coin multiplier is now x"
-			.. string.format("%.2f", DataManager.GetRebirthMultiplier(data)) .. "!", "Success")
-	end
-end
-
 -- ── Consumables (buy + instant-use) ────────────────────────────────────────
 local function onUseConsumable(player: Player, key: string)
 	local consumable = GameConfig.GetConsumable(key)
@@ -890,33 +867,30 @@ end
 
 -- ── Weather reactions ─────────────────────────────────────────────────────────
 
-local function applyBubbleRain(isDouble: boolean)
-	local growthAdd = if isDouble then 0.8 else 0.5
+local function applyBubbleRain()
 	for _, plot in pairs(plots) do
 		if plot.crop and plot.growth < 1 and plot.part.Parent then
-			plot.growth  = math.min(1, plot.growth + growthAdd)
+			plot.growth  = math.min(1, plot.growth + 0.5)
 			plot.watered = true
 			syncPlot(plot, true)
 		end
 	end
-	notify(nil, if isDouble then "Double Rain soaked every plant!" else "Bubble Rain auto-watered all plants!", "Info")
+	notify(nil, "Bubble Rain auto-watered all plants!", "Info")
 end
 
-local function applyStarfall(isGolden: boolean)
-	local galaxyChance = if isGolden then 0.25 else GameConfig.Weather.starfallGalaxyChance
-	local goldenChance = if isGolden then 0.55 else GameConfig.Weather.starfallGoldenChance
+local function applyStarfall()
 	for _, plot in pairs(plots) do
 		if plot.crop and plot.growth >= 1 and plot.mutation == "Normal" and plot.part.Parent then
 			local roll = math.random()
-			if roll < galaxyChance then
+			if roll < GameConfig.Weather.starfallGalaxyChance then
 				plot.mutation = "Galaxy"
-			elseif roll < galaxyChance + goldenChance then
+			elseif roll < GameConfig.Weather.starfallGalaxyChance + GameConfig.Weather.starfallGoldenChance then
 				plot.mutation = "Golden"
 			end
 			syncPlot(plot, true)
 		end
 	end
-	notify(nil, if isGolden then "Golden Starfall! High mutation chance!" else "Starfall! Mature crops may have mutated.", "Info")
+	notify(nil, "Starfall!  Mature crops may have mutated.", "Info")
 end
 
 -- ── Consumable effects ──────────────────────────────────────────────────────
@@ -976,27 +950,13 @@ end
 
 -- ── Heartbeat ────────────────────────────────────────────────────────────────
 
-local function hasAutoWaterPassActive(): boolean
-	for _, player in ipairs(Players:GetPlayers()) do
-		if DataManager.GetPassFlag(player, "AutoWaterCan") and player.Character then
-			return true
-		end
-	end
-	return false
-end
-
 local function onHeartbeat(dt: number)
-	local autoWater = hasAutoWaterPassActive()
 	for _, plot in pairs(plots) do
 		if plot.crop and plot.part.Parent then
-			if autoWater and not plot.watered and plot.growth < 1 then
-				plot.watered = true
-			end
 			local crop = GameConfig.Crops[plot.crop]
 			if crop then
-				local wateredMult = if plot.watered then 1.5 else 1
 				plot.growth = math.min(1,
-					plot.growth + (dt / crop.growTime) * WeatherManager.GetGrowthBoost() * wateredMult)
+					plot.growth + (dt / crop.growTime) * WeatherManager.GetGrowthBoost())
 				syncPlot(plot) -- throttled (force=nil → false)
 			end
 		end
@@ -1005,10 +965,10 @@ local function onHeartbeat(dt: number)
 	local wt = WeatherManager.GetCurrentType()
 	if wt ~= lastWeatherType then
 		-- Rain-type weather auto-waters crops; star-type weather mutates.
-		local waters = (wt == "BubbleRain" or wt == "DoubleRain" or wt == "RainbowRain" or wt == "GalaxyRain" or wt == "CosmicStorm")
+		local waters = (wt == "BubbleRain" or wt == "DoubleRain" or wt == "CosmicStorm")
 		local stars = (wt == "Starfall" or wt == "GoldenStarfall" or wt == "CosmicStorm")
-		if waters then applyBubbleRain(wt == "DoubleRain" or wt == "CosmicStorm") end
-		if stars then applyStarfall(wt == "GoldenStarfall" or wt == "CosmicStorm") end
+		if waters then applyBubbleRain() end
+		if stars then applyStarfall() end
 		lastWeatherType = wt
 	end
 	clearExpiredBuffs()
@@ -1043,7 +1003,6 @@ function FarmManager.Init()
 	bindEvent("WaterPlant",   onWaterPlant)
 	bindEvent("HarvestPlant", onHarvestPlant)
 	bindEvent("BuyTool",      onBuyTool)
-	bindEvent("Rebirth",      onRebirth)
 	bindEvent("UseConsumable", onUseConsumable)
 
 	Players.PlayerAdded:Connect(function()

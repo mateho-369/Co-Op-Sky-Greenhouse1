@@ -19,7 +19,6 @@ export type TradeState = {
 	partner: Player,
 	myOffer: number,
 	partnerOffer: number,
-	confirmed: boolean,
 	state: "negotiating",
 }
 
@@ -38,11 +37,19 @@ local function notify(player: Player?, message: string, kind: string)
 	end
 end
 
--- Fire a TradeUpdated event to one trader.
+-- Fire a TradeUpdated event to one or both traders.
 local function pushTrade(player: Player, payload: any)
 	local event = RemoteManager.GetEvent("TradeUpdated")
 	if event then
 		event:FireClient(player, payload)
+	end
+end
+
+local function pushTradeBoth(a: Player, b: Player, payload: any)
+	local event = RemoteManager.GetEvent("TradeUpdated")
+	if event then
+		event:FireClient(a, payload)
+		event:FireClient(b, payload)
 	end
 end
 
@@ -81,7 +88,7 @@ end
 -- Avoids leaving the requester stuck in a half-open trade if the target
 -- never responds (the request just times out and is discarded).
 local pendingRequests: { [Player]: { from: Player } } = {}
-local requestTimeouts: { [Player]: thread } = {}
+local requestTimeouts: { [Player]: number } = {}
 
 -- ── Request a trade with a nearby player ─────────────────────────────────────
 local function onRequestTrade(player: Player, targetUserId: number)
@@ -122,10 +129,10 @@ local function onRequestTrade(player: Player, targetUserId: number)
 
 	pendingRequests[target] = { from = player }
 	-- Auto-expire the request after 15s if unanswered.
+	local now = Workspace:GetServerTimeNow()
 	requestTimeouts[target] = task.delay(15, function()
 		if pendingRequests[target] then
 			pendingRequests[target] = nil
-			requestTimeouts[target] = nil
 			pushTrade(target, { type = "request_expired" })
 		end
 	end)
@@ -159,16 +166,14 @@ local function onRespondTrade(player: Player, accept: boolean)
 			pushTrade(requester, { type = "cancelled" })
 			return
 		end
-		trades[requester] = { partner = player, myOffer = 0, partnerOffer = 0, confirmed = false, state = "negotiating" }
-		trades[player]   = { partner = requester, myOffer = 0, partnerOffer = 0, confirmed = false, state = "negotiating" }
+		trades[requester] = { partner = player, myOffer = 0, partnerOffer = 0, state = "negotiating" }
+		trades[player]   = { partner = requester, myOffer = 0, partnerOffer = 0, state = "negotiating" }
 		pushTrade(player, {
 			type = "active",
 			partnerName = requester.Name,
 			partnerUserId = requester.UserId,
 			myOffer = 0,
 			partnerOffer = 0,
-			myConfirmed = false,
-			partnerConfirmed = false,
 		})
 		pushTrade(requester, {
 			type = "active",
@@ -176,10 +181,8 @@ local function onRespondTrade(player: Player, accept: boolean)
 			partnerUserId = player.UserId,
 			myOffer = 0,
 			partnerOffer = 0,
-			myConfirmed = false,
-			partnerConfirmed = false,
 		})
-		notify(player, "Trade accepted. Set your offer and confirm.", "Success")
+		notify(player, "Trade accepted. Set your offer and complete.", "Success")
 	else
 		pushTrade(player, { type = "cancelled" })
 		pushTrade(requester, { type = "cancelled" })
@@ -191,10 +194,6 @@ end
 local function onSetOffer(player: Player, amount: number)
 	local t = trades[player]
 	if not t then
-		return
-	end
-	local partnerTrade = trades[t.partner]
-	if not partnerTrade then
 		return
 	end
 	local offer = math.floor(amount or 0)
@@ -213,95 +212,49 @@ local function onSetOffer(player: Player, amount: number)
 		notify(player, "You only have " .. tostring(data.coins) .. " coins.", "Warning")
 		return
 	end
-
-	-- Sync both sides symmetrically and reset confirmations whenever an offer changes.
 	t.myOffer = offer
-	t.confirmed = false
-	partnerTrade.partnerOffer = offer
-	partnerTrade.confirmed = false
-
-	pushTrade(player, {
+	pushTradeBoth(player, t.partner, {
 		type = "offer",
 		myOffer = t.myOffer,
 		partnerOffer = t.partnerOffer,
-		myConfirmed = false,
-		partnerConfirmed = false,
-	})
-	pushTrade(t.partner, {
-		type = "offer",
-		myOffer = partnerTrade.myOffer,
-		partnerOffer = partnerTrade.partnerOffer,
-		myConfirmed = false,
-		partnerConfirmed = false,
 	})
 end
 
--- ── Confirm & complete the trade (requires mutual confirmation) ───────────────
+-- ── Complete the trade (swap coins) ──────────────────────────────────────────
 local function onCompleteTrade(player: Player)
 	local t = trades[player]
 	if not t then
 		return
 	end
 	local partner = t.partner
-	local partnerTrade = trades[partner]
-	if not partnerTrade then
-		clearTrade(player)
-		pushTrade(player, { type = "cancelled" })
-		return
-	end
 	local dist = distanceBetween(player, partner)
 	if dist > GameConfig.Trade.maxDistance then
 		notify(player, "Move closer to " .. partner.Name .. " to complete the trade.", "Warning")
 		return
 	end
 
-	t.confirmed = true
-	if not partnerTrade.confirmed then
-		pushTrade(player, {
-			type = "confirm",
-			myConfirmed = true,
-			partnerConfirmed = false,
-		})
-		pushTrade(partner, {
-			type = "confirm",
-			myConfirmed = false,
-			partnerConfirmed = true,
-		})
-		notify(partner, player.Name .. " confirmed the trade. Click Confirm Trade to finish!", "Info")
-		return
-	end
-
 	local dataA = DataManager.GetData(player)
 	local dataB = DataManager.GetData(partner)
 	if not dataA or not dataB then
-		t.confirmed = false
-		partnerTrade.confirmed = false
 		notify(player, "A player's data isn't ready. Try again.", "Error")
 		return
 	end
 
 	-- Final validation: both must still have enough coins for their offers.
 	if t.myOffer > dataA.coins then
-		t.confirmed = false
-		partnerTrade.confirmed = false
 		notify(player, "Your coins changed. Adjust your offer.", "Warning")
 		return
 	end
-	if partnerTrade.myOffer > dataB.coins then
-		t.confirmed = false
-		partnerTrade.confirmed = false
+	if t.partnerOffer > dataB.coins then
 		notify(player, "Your partner's coins changed. Wait for them to adjust.", "Warning")
 		return
 	end
 
-	local gave = t.myOffer
-	local received = partnerTrade.myOffer
-
-	-- Execute the atomic swap.
-	dataA.coins -= gave
-	dataA.coins += received
-	dataB.coins -= received
-	dataB.coins += gave
+	-- Execute the swap.
+	dataA.coins -= t.myOffer
+	dataA.coins += t.partnerOffer
+	dataB.coins -= t.partnerOffer
+	dataB.coins += t.myOffer
 
 	DataManager.NotifyChanged(player)
 	DataManager.NotifyChanged(partner)
@@ -313,17 +266,16 @@ local function onCompleteTrade(player: Player)
 
 	pushTrade(player, {
 		type = "completed",
-		gave = gave,
-		received = received,
+		gave = t.myOffer,
+		received = t.partnerOffer,
 	})
 	pushTrade(partner, {
 		type = "completed",
-		gave = received,
-		received = gave,
+		gave = t.partnerOffer,
+		received = t.myOffer,
 	})
 	clearTrade(player)
-	notify(player, "Trade complete! You gave " .. tostring(gave) .. "c and received " .. tostring(received) .. "c.", "Success")
-	notify(partner, "Trade complete! You gave " .. tostring(received) .. "c and received " .. tostring(gave) .. "c.", "Success")
+	notify(player, "Trade complete! You gave " .. tostring(t.myOffer) .. "c and received " .. tostring(t.partnerOffer) .. "c.", "Success")
 end
 
 -- ── Cancel an active trade ────────────────────────────────────────────────────

@@ -15,7 +15,6 @@ local REMOTE_EVENTS: { string } = {
 	"HarvestPlant",
 	"BuySeed",
 	"BuyTool",
-	"Rebirth",
 	"BuyDevProduct",
 	"PromptPrivateServer",
 	"BuyWeather",

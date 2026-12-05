@@ -5,7 +5,6 @@
 -- shared world, expanding it for everyone. Ownership is global (world data
 -- store), so any purchase benefits the whole world and is saved safely.
 
-local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -29,16 +28,12 @@ local function notify(player: Player?, message: string, kind: string)
 	end
 end
 
--- Broadcast the current owned-land list to a specific player or all clients.
-local function pushLandState(target: Player?)
+-- Broadcast the current owned-land list to all clients so the Land UI
+-- reflects the shared world state.
+local function pushLandState()
 	local event = RemoteManager.GetEvent("LandUpdated")
 	if event then
-		local payload = { land = DataManager.GetOwnedLand() }
-		if target then
-			event:FireClient(target, payload)
-		else
-			event:FireAllClients(payload)
-		end
+		event:FireAllClients({ land = DataManager.GetOwnedLand() })
 	end
 end
 
@@ -66,32 +61,17 @@ local function decorPart(
 	return p
 end
 
--- Connect a path from the nearest island/market outer edge to the new region edge.
+-- Connect a path of parts from the island edge toward the new region center.
 local function buildPath(region: Model, slot: any)
 	local center = slot.center
 	local islandTopY = GameConfig.World.islandTopY
-	local halfIsland = GameConfig.World.islandSize / 2
-	local start: Vector3
-
-	if slot.id == "south1" then
-		-- Connect from the south edge of the Cloud Market platform.
-		start = Vector3.new(0, islandTopY, GameConfig.Delivery.marketZone.Z + GameConfig.Delivery.marketZoneSize.Z / 2 - 1)
-	elseif slot.id == "far_east" then
-		-- Connect from East Meadow's outer edge (or east island edge).
-		start = Vector3.new(113, islandTopY, 0)
-	else
-		local flat = Vector3.new(center.X, 0, center.Z)
-		local dir = if flat.Magnitude > 0.01 then flat.Unit else Vector3.new(1, 0, 0)
-		local edgeDist = math.min(halfIsland / math.max(math.abs(dir.X), 0.001), halfIsland / math.max(math.abs(dir.Z), 0.001))
-		start = Vector3.new(dir.X * (edgeDist - 2), islandTopY, dir.Z * (edgeDist - 2))
-	end
-
+	local start = Vector3.new(0, islandTopY, 0)
 	local finish = Vector3.new(center.X, islandTopY, center.Z)
 	local offset = finish - start
 	decorPart(
 		region,
 		"ConnectingPath",
-		Vector3.new(6, 0.3, math.max(2, offset.Magnitude)),
+		Vector3.new(6, 0.3, offset.Magnitude + 2),
 		CFrame.lookAt((start + finish) / 2 + Vector3.new(0, 0.15, 0), finish),
 		GameConfig.Visual.stone,
 		Enum.Material.SmoothPlastic,
@@ -139,13 +119,9 @@ local function buildRegion(slot: any)
 
 	-- Trees and bushes for a lived-in region.
 	local treeCount = 4
-	local minTreeX = math.floor(-halfX + 6)
-	local maxTreeX = math.floor(halfX - 6)
-	local minTreeZ = math.floor(-halfZ + 6)
-	local maxTreeZ = math.floor(halfZ - 6)
 	for index = 1, treeCount do
-		local tx = math.random(minTreeX, maxTreeX)
-		local tz = math.random(minTreeZ, maxTreeZ)
+		local tx = math.random(-halfX + 6, halfX - 6)
+		local tz = math.random(-halfZ + 6, halfZ - 6)
 		decorPart(region, "TreeTrunk" .. tostring(index), Vector3.new(1.4, 6, 1.4),
 			CFrame.new(slot.center.X + tx, topY + 3, slot.center.Z + tz),
 			GameConfig.Visual.bark, Enum.Material.SmoothPlastic, true)
@@ -157,40 +133,21 @@ local function buildRegion(slot: any)
 	end
 
 	-- Bushes.
-	local minBushX = math.floor(-halfX + 5)
-	local maxBushX = math.floor(halfX - 5)
-	local minBushZ = math.floor(-halfZ + 5)
-	local maxBushZ = math.floor(halfZ - 5)
 	for index = 1, 6 do
-		local bx = math.random(minBushX, maxBushX)
-		local bz = math.random(minBushZ, maxBushZ)
+		local bx = math.random(-halfX + 5, halfX - 5)
+		local bz = math.random(-halfZ + 5, halfZ - 5)
 		decorPart(region, "Bush" .. tostring(index), Vector3.new(2.4, 1.6, 2.4),
 			CFrame.new(slot.center.X + bx, topY + 0.8, slot.center.Z + bz),
 			GameConfig.Visual.leaf, Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
 	end
 
 	-- A small sign so players know the region name.
-	decorPart(region, "SignPost", Vector3.new(0.4, 3, 0.4),
+	local signPost = decorPart(region, "SignPost", Vector3.new(0.4, 3, 0.4),
 		CFrame.new(slot.center.X, topY + 1.5, slot.center.Z + halfZ - 1),
 		GameConfig.Visual.woodDark, Enum.Material.SmoothPlastic, true)
 	local signTop = decorPart(region, "SignTop", Vector3.new(4, 1.4, 0.4),
 		CFrame.new(slot.center.X, topY + 3.4, slot.center.Z + halfZ - 1),
 		GameConfig.Visual.wood, Enum.Material.SmoothPlastic, false)
-	for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
-		local sGui = Instance.new("SurfaceGui")
-		sGui.Face = face
-		sGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		sGui.PixelsPerStud = 40
-		sGui.Parent = signTop
-		local sText = Instance.new("TextLabel")
-		sText.Size = UDim2.fromScale(1, 1)
-		sText.BackgroundTransparency = 1
-		sText.Text = slot.label
-		sText.TextColor3 = GameConfig.Visual.cream
-		sText.Font = Enum.Font.GothamBold
-		sText.TextScaled = true
-		sText.Parent = sGui
-	end
 
 	region.Parent = Workspace
 	builtSlots[slot.id] = true
@@ -247,13 +204,6 @@ function LandManager.Init()
 
 	buildAllOwned()
 	pushLandState()
-
-	Players.PlayerAdded:Connect(function(player: Player)
-		pushLandState(player)
-	end)
-	for _, player in ipairs(Players:GetPlayers()) do
-		pushLandState(player)
-	end
 
 	local buyEvent = RemoteManager.GetEvent("BuyLand")
 	if buyEvent then

@@ -97,7 +97,6 @@ local function normalize(raw: any): PlayerData
 			end
 		end
 		if type(raw.seedInventory) == "table" then
-			data.seedInventory = {}
 			for name, count in pairs(raw.seedInventory) do
 				if type(name) == "string" and GameConfig.Crops[name] ~= nil then
 					local normalizedCount = integer(count, 0)

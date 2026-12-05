@@ -230,7 +230,7 @@ local function spawnHarvestSparkles(plot: Part, color: Color3)
 		spark.Shape = Enum.PartType.Ball
 		spark.Size = Vector3.new(0.3, 0.3, 0.3)
 		local angle = math.random() * math.pi * 2
-		local radius = 0.5 + math.random() * 1.5
+		local radius = math.random(0.5, 2)
 		spark.Position = plot.Position + Vector3.new(
 			math.cos(angle) * radius,
 			plot.Size.Y / 2 + 1.5,
@@ -454,10 +454,6 @@ local function bindActionSound(remoteName: string, soundName: string, popupText:
 end
 
 local function pickSeed(): string?
-	local selected = player:GetAttribute("SelectedSeed")
-	if type(selected) == "string" and (seedInventory[selected] or 0) > 0 then
-		return selected
-	end
 	for _, name in ipairs(GameConfig.CropList) do
 		if (seedInventory[name] or 0) > 0 then
 			return name

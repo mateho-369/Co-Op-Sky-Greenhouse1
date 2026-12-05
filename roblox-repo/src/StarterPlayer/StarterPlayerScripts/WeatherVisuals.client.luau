@@ -168,14 +168,14 @@ local function startRain(color: Color3)
 end
 
 -- Starfall: glowing stars drifting down with sparkle bursts
-local function spawnStar(x: number, z: number, colorOverride: Color3?)
+local function spawnStar(x: number, z: number)
 	local star = Instance.new("Part")
 	star.Name = "Star"
 	star.Shape = Enum.PartType.Ball
 	star.Size = Vector3.new(0.9, 0.9, 0.9)
 	star.Position = Vector3.new(x, GameConfig.World.islandTopY + 45, z)
 	star.Material = Enum.Material.Neon
-	star.Color = colorOverride or STAR_COLORS[math.random(1, #STAR_COLORS)]
+	star.Color = STAR_COLORS[math.random(1, #STAR_COLORS)]
 	star.CanCollide = false
 	star.Anchored = true
 	star.Parent = Workspace
@@ -192,11 +192,11 @@ local function spawnStar(x: number, z: number, colorOverride: Color3?)
 	Debris:AddItem(star, 2.6)
 end
 
-local function startStarfall(colorOverride: Color3?)
+local function startStarfall()
 	return spawnEffectTask(function()
 		while true do
 			for _ = 1, 4 do
-				spawnStar(math.random(-55, 55), math.random(-55, 55), colorOverride)
+				spawnStar(math.random(-55, 55), math.random(-55, 55))
 			end
 			task.wait(0.4)
 		end
@@ -204,15 +204,14 @@ local function startStarfall(colorOverride: Color3?)
 end
 
 -- Sunny boost: a warm glowing orb high above with rotating light rays
-local function startSun(scale: number?)
-	local sunScale = scale or 1
+local function startSun()
 	local topY = GameConfig.World.islandTopY
 	local sun = Instance.new("Model")
 	sun.Name = "WeatherSun"
 	local glow = Instance.new("Part")
 	glow.Name = "SunGlow"
 	glow.Shape = Enum.PartType.Ball
-	glow.Size = Vector3.new(14 * sunScale, 14 * sunScale, 14 * sunScale)
+	glow.Size = Vector3.new(14, 14, 14)
 	glow.Position = Vector3.new(0, topY + 45, 0)
 	glow.Material = Enum.Material.Neon
 	glow.Color = Color3.fromRGB(255, 225, 150)
@@ -228,7 +227,7 @@ local function startSun(scale: number?)
 	for index = 1, 12 do
 		local ray = Instance.new("WedgePart")
 		ray.Name = "Ray" .. tostring(index)
-		ray.Size = Vector3.new(0.4 * sunScale, 0.2, 30 * sunScale)
+		ray.Size = Vector3.new(0.4, 0.2, 30)
 		ray.CFrame = CFrame.new(0, topY + 45, 0)
 			* CFrame.Angles(0, math.rad(index * 30), 0)
 		ray.Material = Enum.Material.Neon
@@ -315,18 +314,18 @@ local function applyEffect(weatherType: string)
 			end
 		end)
 	elseif weatherType == "Starfall" then
-		startStarfall()
+		starTask = startStarfall()
 	elseif weatherType == "GoldenStarfall" then
-		-- Golden starfall: golden stars and sparkles.
-		startStarfall(Color3.fromRGB(255, 215, 70))
+		-- Golden starfall: reuse starfall with a golden tint on the sparkle.
+		startStarfall()
 	elseif weatherType == "SunnyBoost" then
-		sunModel, sunGlow = startSun(1)
+		sunModel, sunGlow = startSun()
 	elseif weatherType == "SuperSun" then
 		-- Super sun: a bigger, brighter sun.
-		sunModel, sunGlow = startSun(1.4)
+		sunModel, sunGlow = startSun()
 	elseif weatherType == "CosmicStorm" then
 		-- Cosmic storm: sun + stars + rain all at once.
-		sunModel, sunGlow = startSun(1.15)
+		sunModel, sunGlow = startSun()
 		startStarfall()
 		startRain(Color3.fromRGB(180, 120, 255))
 	end

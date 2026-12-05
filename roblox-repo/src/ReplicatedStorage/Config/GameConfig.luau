@@ -516,8 +516,8 @@ GameConfig.LandSlots = {
 	{
 		id = "south1",
 		label = "South Grove",
-		description = "A wooded grove south of the island past the Cloud Market.",
-		center = Vector3.new(0, 48, 112),
+		description = "A wooded grove south of the island near the Cloud Market.",
+		center = Vector3.new(0, 48, 98),
 		size = Vector3.new(44, 6, 40),
 		price = 1000,
 	},

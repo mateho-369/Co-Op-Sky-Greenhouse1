@@ -421,13 +421,12 @@ local function ensureMixer()
 		position: Vector3,
 		color: Color3,
 		material: Enum.Material,
-		shape: Enum.PartType?,
-		angles: CFrame?
+		shape: Enum.PartType?
 	): Part
 		local item = Instance.new("Part")
 		item.Name = name
 		item.Size = size
-		item.CFrame = if angles then CFrame.new(position) * angles else CFrame.new(position)
+		item.Position = position
 		item.Color = color
 		item.Material = material
 		item.Anchored = true
@@ -438,8 +437,6 @@ local function ensureMixer()
 	end
 
 	local center = GameConfig.Delivery.mixerPosition
-	local upright = CFrame.Angles(0, 0, math.rad(90))
-	local frontFacing = CFrame.Angles(0, math.rad(90), 0)
 	-- Metal base platform
 	part(
 		"BasePlatform",
@@ -458,57 +455,52 @@ local function ensureMixer()
 		Enum.Material.SmoothPlastic,
 		nil
 	)
-	-- Main juicer body (upright cylindrical column: Cylinder height axis is X)
-	part(
+	-- Main juicer body (cylindrical column)
+	local body = part(
 		"JuicerBody",
-		Vector3.new(5, 4, 4),
+		Vector3.new(4, 5, 4),
 		center + Vector3.new(0, 3, 0),
 		GameConfig.Visual.metal,
 		Enum.Material.Metal,
-		Enum.PartType.Cylinder,
-		upright
+		Enum.PartType.Cylinder
 	)
-	-- Glass bowl (transparent upright juicing chamber)
+	-- Glass bowl (transparent juicing chamber)
 	local glass = part(
 		"JuicerBowl",
-		Vector3.new(4, 5, 5),
+		Vector3.new(5, 4, 5),
 		center + Vector3.new(0, 3.5, 0),
 		GameConfig.Visual.glass,
 		Enum.Material.Glass,
-		Enum.PartType.Cylinder,
-		upright
+		Enum.PartType.Cylinder
 	)
 	glass.Transparency = 0.3
 	glass.CanCollide = false
 	-- Neon glow tube inside
 	part(
 		"GlowTube",
-		Vector3.new(4, 1, 1),
+		Vector3.new(1, 4, 1),
 		center + Vector3.new(0, 3.5, 0),
 		GameConfig.Visual.bridge[4],
 		Enum.Material.Neon,
-		Enum.PartType.Cylinder,
-		upright
+		Enum.PartType.Cylinder
 	).CanCollide = false
 	-- Lid / cap on top
 	part(
 		"Lid",
-		Vector3.new(0.5, 5.2, 5.2),
+		Vector3.new(5.2, 0.5, 5.2),
 		center + Vector3.new(0, 5.75, 0),
 		GameConfig.Visual.metalDark,
 		Enum.Material.Metal,
-		Enum.PartType.Cylinder,
-		upright
+		Enum.PartType.Cylinder
 	)
 	-- Spinning gear on the front face
 	local gear = part(
 		"SpinningGear",
-		Vector3.new(0.6, 3, 3),
+		Vector3.new(3, 0.6, 3),
 		center + Vector3.new(0, 2, 2.6),
 		GameConfig.Visual.gold,
 		Enum.Material.SmoothPlastic,
-		Enum.PartType.Cylinder,
-		frontFacing
+		Enum.PartType.Cylinder
 	)
 	gear.CanCollide = false
 	mixerGear = gear
@@ -516,12 +508,11 @@ local function ensureMixer()
 	-- Spout / chute on the front
 	part(
 		"Spout",
-		Vector3.new(2, 1.2, 1.2),
+		Vector3.new(2, 1.2, 2),
 		center + Vector3.new(0, 2.5, 2.7),
 		GameConfig.Visual.metalDark,
 		Enum.Material.Metal,
-		Enum.PartType.Cylinder,
-		frontFacing
+		Enum.PartType.Cylinder
 	)
 
 	-- Sign post
@@ -552,12 +543,11 @@ local function ensureMixer()
 		local x = if index == 1 then -4 else 4
 		local button = part(
 			productName .. "Button",
-			Vector3.new(1.2, 2.5, 2.5),
+			Vector3.new(2.5, 1.2, 2.5),
 			center + Vector3.new(x, 1.2, 0),
 			if index == 1 then GameConfig.Visual.gold else GameConfig.Visual.blush,
 			Enum.Material.SmoothPlastic,
-			Enum.PartType.Cylinder,
-			upright
+			Enum.PartType.Cylinder
 		)
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = productName .. "Prompt"
@@ -574,12 +564,13 @@ local function ensureMixer()
 	mixer.Parent = Workspace
 end
 
-local function addWheel(body: Part, offsetX: number, offsetZ: number, _spin: boolean)
+local function addWheel(body: Part, offsetX: number, offsetZ: number, spin: boolean)
 	local wheel = Instance.new("Part")
 	wheel.Name = "Wheel"
 	wheel.Shape = Enum.PartType.Cylinder
-	wheel.Size = Vector3.new(0.6, 1.8, 1.8)
+	wheel.Size = Vector3.new(1.8, 0.6, 1.8)
 	wheel.CFrame = body.CFrame * CFrame.new(offsetX, -1.4, offsetZ)
+		* CFrame.Angles(math.rad(90), 0, 0)
 	wheel.Material = Enum.Material.Metal
 	wheel.Color = GameConfig.Visual.metalDark
 	wheel.CanCollide = false
@@ -590,7 +581,7 @@ local function addWheel(body: Part, offsetX: number, offsetZ: number, _spin: boo
 	local hub = Instance.new("Part")
 	hub.Name = "Hub"
 	hub.Shape = Enum.PartType.Cylinder
-	hub.Size = Vector3.new(0.64, 1.0, 1.0)
+	hub.Size = Vector3.new(1.0, 0.62, 1.0)
 	hub.CFrame = wheel.CFrame
 	hub.Material = Enum.Material.Metal
 	hub.Color = GameConfig.Visual.gold
@@ -772,37 +763,29 @@ local function spawnCartCrate(crateName: string): boolean
 	part:SetAttribute("CartCrate", crateName)
 	part:SetAttribute("NoDespawn", true)
 
-	-- Wooden crate body (visual box, welded to the physics crate)
+	-- Wooden crate body (visual box, follows the physics crate)
 	local crateBody = Instance.new("Part")
 	crateBody.Name = "CrateBody"
 	crateBody.Size = Vector3.new(2.5, 2.5, 2.5)
-	crateBody.CFrame = part.CFrame
+	crateBody.CFrame = CFrame.new(0, 0, 0)
 	crateBody.Material = Enum.Material.SmoothPlastic
 	crateBody.Color = GameConfig.Visual.woodDark
 	crateBody.CanCollide = false
-	crateBody.Anchored = false
+	crateBody.Anchored = true
 	crateBody.Massless = true
 	crateBody.Parent = part
-	local bodyWeld = Instance.new("WeldConstraint")
-	bodyWeld.Part0 = part
-	bodyWeld.Part1 = crateBody
-	bodyWeld.Parent = part
 
 	-- Colored fruit crate insert (visible through the open top)
 	local crateInsert = Instance.new("Part")
 	crateInsert.Name = "CrateInsert"
 	crateInsert.Size = Vector3.new(2.1, 2.1, 2.1)
-	crateInsert.CFrame = part.CFrame
+	crateInsert.CFrame = CFrame.new(0, 0, 0)
 	crateInsert.Material = Enum.Material.SmoothPlastic
 	crateInsert.Color = crateColor
 	crateInsert.CanCollide = false
-	crateInsert.Anchored = false
+	crateInsert.Anchored = true
 	crateInsert.Massless = true
 	crateInsert.Parent = part
-	local insertWeld = Instance.new("WeldConstraint")
-	insertWeld.Part0 = part
-	insertWeld.Part1 = crateInsert
-	insertWeld.Parent = part
 
 	local attachment = Instance.new("Attachment")
 	attachment.CFrame = CFrame.new(0, -1.3, 0)
@@ -1094,9 +1077,7 @@ end
 local function onHeartbeat(dt: number)
 	mixerRotation += dt * 1.5
 	if mixerGear and mixerGear.Parent then
-		mixerGear.CFrame = CFrame.new(mixerGear.Position)
-			* CFrame.Angles(0, math.rad(90), 0)
-			* CFrame.Angles(mixerRotation, 0, 0)
+		mixerGear.CFrame = CFrame.new(mixerGear.Position) * CFrame.Angles(0, mixerRotation, 0)
 	end
 	if cashoutCooldown > 0 then
 		cashoutCooldown -= dt

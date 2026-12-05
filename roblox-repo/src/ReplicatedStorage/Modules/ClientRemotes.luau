@@ -14,7 +14,6 @@ local REMOTE_NAMES: { string } = {
 	"HarvestPlant",
 	"BuySeed",
 	"BuyTool",
-	"Rebirth",
 	"BuyDevProduct",
 	"PromptPrivateServer",
 	"BuyWeather",
