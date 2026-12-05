@@ -1,0 +1,6 @@
+{
+  "name": "Co-Op Sky Greenhouse",
+  "description": "A cozy 3D cooperative sky-island farming tycoon with greenhouse crops, teamwork combos, weather magic, flying pets, land expansion, and player trading.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

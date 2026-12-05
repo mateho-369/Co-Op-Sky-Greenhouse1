@@ -1,0 +1,72 @@
+{
+  "name": "Co-Op Sky Greenhouse",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Config": {
+        "$path": "src/ReplicatedStorage/Config"
+      },
+      "Modules": {
+        "$path": "src/ReplicatedStorage/Modules"
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "RemoteManager": {
+        "$path": "src/ServerScriptService/RemoteManager.luau"
+      },
+      "DataManager": {
+        "$path": "src/ServerScriptService/DataManager.luau"
+      },
+      "TeamSessionManager": {
+        "$path": "src/ServerScriptService/TeamSessionManager.luau"
+      },
+      "WeatherManager": {
+        "$path": "src/ServerScriptService/WeatherManager.luau"
+      },
+      "FarmManager": {
+        "$path": "src/ServerScriptService/FarmManager.server.luau"
+      },
+      "SeedShopManager": {
+        "$path": "src/ServerScriptService/SeedShopManager.server.luau"
+      },
+      "DeliveryCartManager": {
+        "$path": "src/ServerScriptService/DeliveryCartManager.server.luau"
+      },
+      "MonetizationManager": {
+        "$path": "src/ServerScriptService/MonetizationManager.server.luau"
+      },
+      "WorldManager": {
+        "$path": "src/ServerScriptService/WorldManager.server.luau"
+      },
+      "WorldStoreManager": {
+        "$path": "src/ServerScriptService/WorldStoreManager.server.luau"
+      },
+      "TradeManager": {
+        "$path": "src/ServerScriptService/TradeManager.server.luau"
+      },
+      "PetManager": {
+        "$path": "src/ServerScriptService/PetManager.server.luau"
+      },
+      "LandManager": {
+        "$path": "src/ServerScriptService/LandManager.server.luau"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "FarmVisuals": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/FarmVisuals.client.luau"
+        },
+        "MainHUD": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/MainHUD.client.luau"
+        },
+        "WeatherVisuals": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/WeatherVisuals.client.luau"
+        }
+      }
+    }
+  }
+}
