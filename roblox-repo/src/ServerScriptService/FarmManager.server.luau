@@ -482,89 +482,72 @@ local function ensureIsland()
 		cloud.Parent = decor
 	end
 
-	-- Studio-grade sunlit conservatory Lighting + Post-Processing stack
-	local lighting = GameConfig.Visual.lighting
-	Lighting.Brightness = 2.35
-	Lighting.Ambient = lighting.ambient
-	Lighting.OutdoorAmbient = lighting.outdoorAmbient
-	Lighting.ColorShift_Top = lighting.colorShiftTop
-	Lighting.ClockTime = 9.8
-	Lighting.GeographicLatitude = 38
-	Lighting.ShadowSoftness = 0.25
-	Lighting.EnvironmentDiffuseScale = 0.72
-	Lighting.EnvironmentSpecularScale = 0.85
+	-- ── Atmosphere: applied from ONE source of truth ─────────────────────────
+	-- All numbers come from GameConfig.GetAtmosphere() so this file, the client
+	-- weather visuals and any future script never fight over Lighting again.
+	local sky_state = GameConfig.GetAtmosphere("DefaultSky")
+
+	Lighting.Brightness = sky_state.brightness
+	Lighting.Ambient = sky_state.ambient
+	Lighting.OutdoorAmbient = sky_state.outdoorAmbient
+	Lighting.ColorShift_Top = sky_state.colorShiftTop
+	Lighting.ClockTime = sky_state.clockTime
+	Lighting.GeographicLatitude = GameConfig.Visual.lighting.geographicLatitude
+	Lighting.ShadowSoftness = sky_state.shadowSoftness
+	Lighting.EnvironmentDiffuseScale = sky_state.environmentDiffuse
+	Lighting.EnvironmentSpecularScale = sky_state.environmentSpecular
 	Lighting.GlobalShadows = true
+	Lighting.FogColor = sky_state.fogColor
+	Lighting.FogStart = sky_state.fogStart
+	Lighting.FogEnd = sky_state.fogEnd
 
-	local sky = Lighting:FindFirstChild("CozySky")
-	if not sky or not sky:IsA("Sky") then
-		if sky then sky:Destroy() end
-		sky = Instance.new("Sky")
-		sky.Name = "CozySky"
-		sky.Parent = Lighting
+	-- Helper: find-or-create a Lighting child of the given class by name.
+	local function ensureEffect(name: string, className: string): Instance
+		local existing = Lighting:FindFirstChild(name)
+		if existing and existing.ClassName == className then
+			return existing
+		elseif existing then
+			existing:Destroy()
+		end
+		local created = Instance.new(className)
+		created.Name = name
+		created.Parent = Lighting
+		return created
 	end
-	(sky :: Sky).SunAngularSize = 14
-	(sky :: Sky).MoonAngularSize = 8
-	(sky :: Sky).StarCount = 2400
 
-	local bloom = Lighting:FindFirstChild("CozyBloom")
-	if not bloom or not bloom:IsA("BloomEffect") then
-		if bloom then bloom:Destroy() end
-		bloom = Instance.new("BloomEffect")
-		bloom.Name = "CozyBloom"
-		bloom.Parent = Lighting
-	end
-	(bloom :: BloomEffect).Intensity = 0.22
-	(bloom :: BloomEffect).Size = 22
-	(bloom :: BloomEffect).Threshold = 1.05
+	local sky = ensureEffect("CozySky", "Sky") :: Sky
+	sky.SunAngularSize = sky_state.sky.sunAngularSize
+	sky.MoonAngularSize = sky_state.sky.moonAngularSize
+	sky.StarCount = sky_state.sky.starCount
 
-	local sunRays = Lighting:FindFirstChild("CozySunRays")
-	if not sunRays or not sunRays:IsA("SunRaysEffect") then
-		if sunRays then sunRays:Destroy() end
-		sunRays = Instance.new("SunRaysEffect")
-		sunRays.Name = "CozySunRays"
-		sunRays.Parent = Lighting
-	end
-	(sunRays :: SunRaysEffect).Intensity = 0.09
-	(sunRays :: SunRaysEffect).Spread = 0.25
+	local bloom = ensureEffect("CozyBloom", "BloomEffect") :: BloomEffect
+	bloom.Intensity = sky_state.bloom.intensity
+	bloom.Size = sky_state.bloom.size
+	bloom.Threshold = sky_state.bloom.threshold
 
-	local cc = Lighting:FindFirstChild("CozyColor")
-	if not cc or not cc:IsA("ColorCorrectionEffect") then
-		if cc then cc:Destroy() end
-		cc = Instance.new("ColorCorrectionEffect")
-		cc.Name = "CozyColor"
-		cc.Parent = Lighting
-	end
-	(cc :: ColorCorrectionEffect).Brightness = 0.02
-	(cc :: ColorCorrectionEffect).Contrast = 0.09
-	(cc :: ColorCorrectionEffect).Saturation = 0.06
-	(cc :: ColorCorrectionEffect).TintColor = Color3.fromRGB(255, 248, 238)
+	local sunRays = ensureEffect("CozySunRays", "SunRaysEffect") :: SunRaysEffect
+	sunRays.Intensity = sky_state.sunRays.intensity
+	sunRays.Spread = sky_state.sunRays.spread
 
-	local dof = Lighting:FindFirstChild("CozyDOF")
-	if not dof or not dof:IsA("DepthOfFieldEffect") then
-		if dof then dof:Destroy() end
-		dof = Instance.new("DepthOfFieldEffect")
-		dof.Name = "CozyDOF"
-		dof.Parent = Lighting
-	end
-	(dof :: DepthOfFieldEffect).FarIntensity = 0.06
-	(dof :: DepthOfFieldEffect).NearIntensity = 0
-	(dof :: DepthOfFieldEffect).FocusDistance = 70
-	(dof :: DepthOfFieldEffect).InFocusRadius = 80
+	local cc = ensureEffect("CozyColor", "ColorCorrectionEffect") :: ColorCorrectionEffect
+	cc.Brightness = sky_state.colorCorrection.brightness
+	cc.Contrast = sky_state.colorCorrection.contrast
+	cc.Saturation = sky_state.colorCorrection.saturation
+	cc.TintColor = sky_state.colorCorrection.tint
 
-	local atmosphere = Lighting:FindFirstChild("CozyAtmosphere")
-	if not atmosphere or not atmosphere:IsA("Atmosphere") then
-		if atmosphere then atmosphere:Destroy() end
-		atmosphere = Instance.new("Atmosphere")
-		atmosphere.Name = "CozyAtmosphere"
-		atmosphere.Parent = Lighting
-	end
-	local cozyAtmosphere = atmosphere :: Atmosphere
-	cozyAtmosphere.Density = 0.22
-	cozyAtmosphere.Offset = 0.22
-	cozyAtmosphere.Glare = 0.22
-	cozyAtmosphere.Haze = 1.35
-	cozyAtmosphere.Color = Color3.fromRGB(205, 228, 252)
-	cozyAtmosphere.Decay = Color3.fromRGB(255, 234, 212)
+	local dof = ensureEffect("CozyDOF", "DepthOfFieldEffect") :: DepthOfFieldEffect
+	dof.FarIntensity = sky_state.depthOfField.farIntensity
+	dof.NearIntensity = sky_state.depthOfField.nearIntensity
+	dof.FocusDistance = sky_state.depthOfField.focusDistance
+	dof.InFocusRadius = sky_state.depthOfField.inFocusRadius
+
+	local atmosphere = ensureEffect("CozyAtmosphere", "Atmosphere") :: Atmosphere
+	atmosphere.Density = sky_state.atmosphere.density
+	atmosphere.Offset = sky_state.atmosphere.offset
+	atmosphere.Glare = sky_state.atmosphere.glare
+	atmosphere.Haze = sky_state.atmosphere.haze
+	atmosphere.Color = sky_state.atmosphere.color
+	atmosphere.Decay = sky_state.atmosphere.decay
 
 	-- Move or create the SpawnLocation in the World Lobby (invisible under TeamSpawn medallion)
 	local spawn = Workspace:FindFirstChild("SpawnLocation")

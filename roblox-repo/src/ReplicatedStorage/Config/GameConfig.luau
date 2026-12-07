@@ -127,6 +127,18 @@ GameConfig.Visual = {
 	-- Metal / architectural ironwork
 	metal = Color3.fromRGB(172, 182, 190),
 	metalDark = Color3.fromRGB(41, 54, 46),
+	-- ── Phase 1 shared palette tokens (single source of truth) ──────────────
+	-- These are the ONLY colours new geometry should use, so every builder in
+	-- every manager speaks the same art direction: forest green, slate, berry,
+	-- ivory with brass metalwork. Keep names stable; nothing here changes logic.
+	moss = Color3.fromRGB(74, 92, 58), -- weathered moss on stone / timber
+	dew = Color3.fromRGB(206, 232, 240), -- wet soil, condensation, inner glass
+	slateDeep = Color3.fromRGB(26, 32, 34), -- deep shadow interior / iron core
+	iron = Color3.fromRGB(58, 68, 66), -- painted wrought iron (lighter than metalDark)
+	terracotta = Color3.fromRGB(176, 106, 74), -- glazed ceramic planters
+	brassDark = Color3.fromRGB(128, 96, 44), -- aged brass trim / rivets
+	stoneLight = Color3.fromRGB(226, 228, 226), -- pale limestone highlights
+	leafBright = Color3.fromRGB(96, 178, 104), -- sunlit leaf highlights
 	-- Rainbow bridge stripes (refined conservatory spectrum)
 	bridge = {
 		Color3.fromRGB(232, 110, 138),
@@ -137,12 +149,45 @@ GameConfig.Visual = {
 		Color3.fromRGB(122, 148, 234),
 		Color3.fromRGB(178, 132, 228),
 	},
-	-- Lighting (warm sunlit botanical midday)
+	-- Lighting (warm sunlit botanical midday). SINGLE SOURCE OF TRUTH:
+	-- FarmManager applies this once, WeatherVisuals tweens between weather
+	-- machines via GameConfig.GetAtmosphere(), and nothing else sets Lighting.
 	lighting = {
-		brightness = 2.75,
+		clockTime = 9.8,
+		brightness = 2.35,
 		ambient = Color3.fromRGB(132, 146, 162),
 		outdoorAmbient = Color3.fromRGB(124, 142, 162),
 		colorShiftTop = Color3.fromRGB(255, 238, 205),
+		shadowSoftness = 0.25,
+		environmentDiffuse = 0.72,
+		environmentSpecular = 0.85,
+		geographicLatitude = 38,
+		fogEnd = 1400,
+		fogStart = 0,
+		-- Post-processing stack (kept deliberately gentle for mid-range phones)
+		bloom = { intensity = 0.22, size = 22, threshold = 1.05 },
+		sunRays = { intensity = 0.09, spread = 0.25 },
+		colorCorrection = {
+			brightness = 0.02,
+			contrast = 0.09,
+			saturation = 0.06,
+			tint = Color3.fromRGB(255, 248, 238),
+		},
+		depthOfField = {
+			farIntensity = 0.06,
+			nearIntensity = 0,
+			focusDistance = 70,
+			inFocusRadius = 80,
+		},
+		atmosphere = {
+			density = 0.22,
+			offset = 0.22,
+			glare = 0.22,
+			haze = 1.35,
+			color = Color3.fromRGB(205, 228, 252),
+			decay = Color3.fromRGB(255, 234, 212),
+		},
+		sky = { sunAngularSize = 14, moonAngularSize = 8, starCount = 2400 },
 	},
 	-- Sky gradient colors
 	sky = {
@@ -473,6 +518,57 @@ function GameConfig.GetWeatherMachine(key: string): (table?)
 		end
 	end
 	return nil
+end
+
+-- ── Single source of truth for atmosphere ────────────────────────────────────
+-- Every system that touches sky colour, fog, sun angle or brightness asks this
+-- function instead of hard-coding numbers. It merges the shared conservatory
+-- lighting tokens (GameConfig.Visual.lighting) with the chosen Weather Machine.
+-- Returns a plain table; nothing here changes gameplay values.
+export type AtmosphereState = {
+	clockTime: number,
+	brightness: number,
+	ambient: Color3,
+	outdoorAmbient: Color3,
+	colorShiftTop: Color3,
+	fogColor: Color3,
+	fogStart: number,
+	fogEnd: number,
+	shadowSoftness: number,
+	environmentDiffuse: number,
+	environmentSpecular: number,
+	bloom: { intensity: number, size: number, threshold: number },
+	sunRays: { intensity: number, spread: number },
+	colorCorrection: { brightness: number, contrast: number, saturation: number, tint: Color3 },
+	depthOfField: { farIntensity: number, nearIntensity: number, focusDistance: number, inFocusRadius: number },
+	atmosphere: { density: number, offset: number, glare: number, haze: number, color: Color3, decay: Color3 },
+	sky: { sunAngularSize: number, moonAngularSize: number, starCount: number },
+}
+
+function GameConfig.GetAtmosphere(key: string?): AtmosphereState
+	local base = GameConfig.Visual.lighting
+	local machine = GameConfig.GetWeatherMachine(key or "DefaultSky") or GameConfig.GetWeatherMachine("DefaultSky")
+	local isDefault = (key == nil) or (key == "DefaultSky") or (key == "")
+	local fogEnd = if isDefault then base.fogEnd else math.min(base.fogEnd, 920)
+	return {
+		clockTime = if machine then machine.clockTime else base.clockTime,
+		brightness = if machine then machine.brightness else base.brightness,
+		ambient = if machine then machine.ambient else base.ambient,
+		outdoorAmbient = if machine then machine.outdoor else base.outdoorAmbient,
+		colorShiftTop = base.colorShiftTop,
+		fogColor = if machine then machine.fogColor else Color3.fromRGB(190, 224, 248),
+		fogStart = base.fogStart,
+		fogEnd = fogEnd,
+		shadowSoftness = base.shadowSoftness,
+		environmentDiffuse = base.environmentDiffuse,
+		environmentSpecular = base.environmentSpecular,
+		bloom = base.bloom,
+		sunRays = base.sunRays,
+		colorCorrection = base.colorCorrection,
+		depthOfField = base.depthOfField,
+		atmosphere = base.atmosphere,
+		sky = base.sky,
+	}
 end
 
 -- Featured Public Sky Worlds (Growtopia-style named rooms accessible solo or multiplayer).

@@ -281,21 +281,20 @@ local function applyLightingAtmosphere(weatherType: string)
 	elseif lookupKey == "SuperSun" then
 		lookupKey = "SunnyBoost"
 	end
-	local machine = GameConfig.GetWeatherMachine(lookupKey) or GameConfig.GetWeatherMachine("DefaultSky")
-	if not machine then
-		return
-	end
-	local fogEnd = if lookupKey == "DefaultSky" then 1400 else 920
+	-- Same single source of truth the server uses (GameConfig.GetAtmosphere).
+	-- If a weather machine is missing we still fall back to the default sky
+	-- instead of leaving the world in half-tweened lighting.
+	local state = GameConfig.GetAtmosphere(lookupKey)
 	TweenService:Create(
 		Lighting,
 		TweenInfo.new(1.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 		{
-			ClockTime = machine.clockTime,
-			Brightness = machine.brightness,
-			Ambient = machine.ambient,
-			OutdoorAmbient = machine.outdoor,
-			FogColor = machine.fogColor,
-			FogEnd = fogEnd,
+			ClockTime = state.clockTime,
+			Brightness = state.brightness,
+			Ambient = state.ambient,
+			OutdoorAmbient = state.outdoorAmbient,
+			FogColor = state.fogColor,
+			FogEnd = state.fogEnd,
 		}
 	):Play()
 end
