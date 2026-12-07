@@ -914,8 +914,7 @@ local function ensureGreenhouseRoof()
 			if px <= -13 or (px >= -5 and px <= 5) or px >= 13 then
 				buildDecorPart("Picket", Vector3.new(0.4, 1.65, 0.35),
 					CFrame.new(gridCenter.X + px, fenceY, fz),
-					if (i + 12) % 2 == 0 then GameConfig.Visual.wood else GameConfig.Visual.cream,
-					Enum.Material.Wood, roof, nil, true)
+					GameConfig.Visual.cream, Enum.Material.Wood, roof, nil, true)
 			end
 		end
 	end
@@ -930,8 +929,129 @@ local function ensureGreenhouseRoof()
 		for i = -6, 6 do
 			buildDecorPart("SidePicket", Vector3.new(0.35, 1.65, 0.4),
 				CFrame.new(fx, fenceY, gridCenter.Z + i * 2),
-				if (i + 6) % 2 == 0 then GameConfig.Visual.wood else GameConfig.Visual.cream,
-				Enum.Material.Wood, roof, nil, true)
+				GameConfig.Visual.cream, Enum.Material.Wood, roof, nil, true)
+		end
+	end
+
+	-- ── Glazed perimeter walls (Phase 1 hero pass) ───────────────────────────
+	-- A Victorian conservatory reads as a conservatory because of its iron
+	-- glazing grid, not its roof colour. These walls close the pavilion with
+	-- 6-stud glass modules, keep the twin-aisle doorways open (X = ±9 on the
+	-- long faces, centre on each gable end), and add sills, transoms, gutter
+	-- and window boxes so the silhouette reads from 200+ studs away.
+	local wallBottom = topY + 1.35
+	local wallHeight = (topY + eaveH - 0.2) - wallBottom
+	local doorHeight = 7.0
+	local iron = GameConfig.Visual.iron
+	local brass = GameConfig.Visual.gold
+
+	local function buildGlazedWall(originCF: CFrame, glassRuns: { { number } }, doorRuns: { { number } })
+		local function wallPart(name: string, size: Vector3, localX: number, localY: number, color: Color3, mat: Enum.Material, collide: boolean): Part
+			return buildDecorPart(name, size, originCF * CFrame.new(localX, localY, 0), color, mat, roof, nil, collide)
+		end
+
+		for _, run in ipairs(glassRuns) do
+			local x0, x1 = run[1], run[2]
+			local len = x1 - x0
+			local cx = (x0 + x1) / 2
+			local modules = math.max(1, math.floor(len / 6 + 0.5))
+			local module = len / modules
+
+			-- Sill, mid transom rail and head plate give the wall 3 readable bands.
+			wallPart("WallSill", Vector3.new(len, 0.45, 0.95), cx, 0.22, GameConfig.Visual.stoneLight, Enum.Material.Slate, true)
+			wallPart("WallTransom", Vector3.new(len, 0.2, 0.55), cx, wallHeight * 0.52, iron, Enum.Material.Metal, false).CastShadow = false
+			wallPart("WallHead", Vector3.new(len, 0.42, 0.8), cx, wallHeight + 0.2, iron, Enum.Material.Metal, true)
+
+			-- Vertical iron mullions every module.
+			for m = 0, modules do
+				wallPart("Mullion", Vector3.new(0.18, wallHeight, 0.42), x0 + m * module, wallHeight / 2, iron, Enum.Material.Metal, false).CastShadow = false
+			end
+
+			-- Two rows of glass panes per module (lower band + clerestory band).
+			local lowerTop = wallHeight * 0.52 - 0.12
+			local lowerH = lowerTop - 0.48
+			local upperBottom = wallHeight * 0.52 + 0.12
+			local upperH = (wallHeight - 0.42) - upperBottom
+			for m = 0, modules - 1 do
+				local px = x0 + (m + 0.5) * module
+				local paneW = module - 0.24
+				local low = wallPart("GlassPaneLow", Vector3.new(paneW, lowerH, 0.16), px, 0.48 + lowerH / 2, GameConfig.Visual.glassTint, Enum.Material.Glass, true)
+				low.Transparency = 0.55
+				low.Reflectance = 0.18
+				low.CastShadow = false
+				if upperH > 0.4 then
+					local up = wallPart("GlassPaneHigh", Vector3.new(paneW, upperH, 0.16), px, upperBottom + upperH / 2, GameConfig.Visual.glassTint, Enum.Material.Glass, true)
+					up.Transparency = 0.55
+					up.Reflectance = 0.18
+					up.CastShadow = false
+				end
+			end
+		end
+
+		-- Door apertures: brass threshold, iron lintel, gold crest and a
+		-- clerestory pane above so the opening does not read as a hole.
+		for _, run in ipairs(doorRuns) do
+			local x0, x1 = run[1], run[2]
+			local w = x1 - x0
+			local cx = (x0 + x1) / 2
+			wallPart("DoorThreshold", Vector3.new(w, 0.14, 1.1), cx, 0.07, GameConfig.Visual.brassDark, Enum.Material.Metal, false).CastShadow = false
+			wallPart("DoorLintel", Vector3.new(w + 0.5, 0.6, 0.95), cx, doorHeight, iron, Enum.Material.Metal, true)
+			wallPart("DoorCrest", Vector3.new(1.15, 0.85, 0.95), cx, doorHeight + 0.75, brass, Enum.Material.Metal, false)
+			local transomH = (wallHeight - 0.42) - (doorHeight + 0.4)
+			if transomH > 0.4 then
+				local pane = wallPart("DoorTransom", Vector3.new(w - 0.3, transomH, 0.16), cx, doorHeight + 0.4 + transomH / 2, GameConfig.Visual.glassTint, Enum.Material.Glass, false)
+				pane.Transparency = 0.55
+				pane.Reflectance = 0.18
+				pane.CastShadow = false
+			end
+		end
+	end
+
+	-- Long faces (Z = ±halfZ): doors aligned to the twin aisles at X = ±9.
+	for _, sideZ in ipairs({ -1, 1 }) do
+		local z = gridCenter.Z + sideZ * halfZ
+		buildGlazedWall(
+			CFrame.new(gridCenter.X, wallBottom, z),
+			{ { -spanX / 2, -12 }, { -6, 6 }, { 12, spanX / 2 } },
+			{ { -12, -6 }, { 6, 12 } }
+		)
+	end
+
+	-- Gable ends (X = ±spanX/2): central doorway, two glass runs each side.
+	for _, sideX in ipairs({ -1, 1 }) do
+		local x = gridCenter.X + sideX * (spanX / 2)
+		buildGlazedWall(
+			CFrame.new(x, wallBottom, gridCenter.Z) * CFrame.Angles(0, math.rad(90), 0),
+			{ { -halfZ, -3 }, { 3, halfZ } },
+			{ { -3, 3 } }
+		)
+		-- Gold roundel crowning each gable end.
+		buildDecorPart("GableRoundel", Vector3.new(1.3, 1.3, 0.5),
+			CFrame.new(x, wallBottom + wallHeight + 0.9, gridCenter.Z), brass, Enum.Material.Metal, roof, Enum.PartType.Ball, false).CastShadow = false
+	end
+
+	-- Rain gutter along both eaves + two downspouts per side.
+	for _, sideZ in ipairs({ -1, 1 }) do
+		local gz = gridCenter.Z + sideZ * (halfZ + 0.62)
+		buildDecorPart("EaveGutter", Vector3.new(spanX + 2.4, 0.32, 0.55),
+			CFrame.new(gridCenter.X, topY + eaveH - 0.06, gz), iron, Enum.Material.Metal, roof, nil, false).CastShadow = false
+		for _, gx in ipairs({ -16, 16 }) do
+			buildDecorPart("Downspout", Vector3.new(0.26, wallHeight - 0.6, 0.26),
+				CFrame.new(gridCenter.X + gx, wallBottom + wallHeight / 2, gz), iron, Enum.Material.Metal, roof, nil, false).CastShadow = false
+		end
+	end
+
+	-- Glazed terracotta window boxes: the "story props" that make the glass
+	-- house feel lived in from close range (8 boxes, 16 parts total).
+	for _, bx in ipairs({ -18, -3, 3, 18 }) do
+		for _, sideZ in ipairs({ -1, 1 }) do
+			local bz = gridCenter.Z + sideZ * (halfZ - 0.72)
+			buildDecorPart("WindowBox", Vector3.new(3.4, 0.55, 0.8),
+				CFrame.new(gridCenter.X + bx, wallBottom + 0.72, bz), GameConfig.Visual.terracotta, Enum.Material.Slate, roof, nil, false).CastShadow = false
+			buildDecorPart("WindowBloom", Vector3.new(2.9, 0.48, 0.55),
+				CFrame.new(gridCenter.X + bx, wallBottom + 1.06, bz),
+				if bx < 0 then GameConfig.Visual.flowerPink else GameConfig.Visual.flowerYellow,
+				Enum.Material.Grass, roof, nil, false).CastShadow = false
 		end
 	end
 

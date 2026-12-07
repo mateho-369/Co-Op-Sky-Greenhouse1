@@ -187,6 +187,18 @@ GameConfig.Visual = {
 	-- Metal / architectural ironwork
 	metal = Color3.fromRGB(172, 182, 190),
 	metalDark = Color3.fromRGB(41, 54, 46),
+	-- ── Phase 1 shared palette tokens (single source of truth) ──────────────
+	-- These are the ONLY colours new geometry should use, so every builder in
+	-- every manager speaks the same art direction: forest green, slate, berry,
+	-- ivory with brass metalwork. Keep names stable; nothing here changes logic.
+	moss = Color3.fromRGB(74, 92, 58), -- weathered moss on stone / timber
+	dew = Color3.fromRGB(206, 232, 240), -- wet soil, condensation, inner glass
+	slateDeep = Color3.fromRGB(26, 32, 34), -- deep shadow interior / iron core
+	iron = Color3.fromRGB(58, 68, 66), -- painted wrought iron (lighter than metalDark)
+	terracotta = Color3.fromRGB(176, 106, 74), -- glazed ceramic planters
+	brassDark = Color3.fromRGB(128, 96, 44), -- aged brass trim / rivets
+	stoneLight = Color3.fromRGB(226, 228, 226), -- pale limestone highlights
+	leafBright = Color3.fromRGB(96, 178, 104), -- sunlit leaf highlights
 	-- Rainbow bridge stripes (refined conservatory spectrum)
 	bridge = {
 		Color3.fromRGB(232, 110, 138),
@@ -197,12 +209,45 @@ GameConfig.Visual = {
 		Color3.fromRGB(122, 148, 234),
 		Color3.fromRGB(178, 132, 228),
 	},
-	-- Lighting (warm sunlit botanical midday)
+	-- Lighting (warm sunlit botanical midday). SINGLE SOURCE OF TRUTH:
+	-- FarmManager applies this once, WeatherVisuals tweens between weather
+	-- machines via GameConfig.GetAtmosphere(), and nothing else sets Lighting.
 	lighting = {
-		brightness = 2.75,
+		clockTime = 9.8,
+		brightness = 2.35,
 		ambient = Color3.fromRGB(132, 146, 162),
 		outdoorAmbient = Color3.fromRGB(124, 142, 162),
 		colorShiftTop = Color3.fromRGB(255, 238, 205),
+		shadowSoftness = 0.25,
+		environmentDiffuse = 0.72,
+		environmentSpecular = 0.85,
+		geographicLatitude = 38,
+		fogEnd = 1400,
+		fogStart = 0,
+		-- Post-processing stack (kept deliberately gentle for mid-range phones)
+		bloom = { intensity = 0.22, size = 22, threshold = 1.05 },
+		sunRays = { intensity = 0.09, spread = 0.25 },
+		colorCorrection = {
+			brightness = 0.02,
+			contrast = 0.09,
+			saturation = 0.06,
+			tint = Color3.fromRGB(255, 248, 238),
+		},
+		depthOfField = {
+			farIntensity = 0.06,
+			nearIntensity = 0,
+			focusDistance = 70,
+			inFocusRadius = 80,
+		},
+		atmosphere = {
+			density = 0.22,
+			offset = 0.22,
+			glare = 0.22,
+			haze = 1.35,
+			color = Color3.fromRGB(205, 228, 252),
+			decay = Color3.fromRGB(255, 234, 212),
+		},
+		sky = { sunAngularSize = 14, moonAngularSize = 8, starCount = 2400 },
 	},
 	-- Sky gradient colors
 	sky = {
@@ -533,6 +578,57 @@ function GameConfig.GetWeatherMachine(key: string): (table?)
 		end
 	end
 	return nil
+end
+
+-- ── Single source of truth for atmosphere ────────────────────────────────────
+-- Every system that touches sky colour, fog, sun angle or brightness asks this
+-- function instead of hard-coding numbers. It merges the shared conservatory
+-- lighting tokens (GameConfig.Visual.lighting) with the chosen Weather Machine.
+-- Returns a plain table; nothing here changes gameplay values.
+export type AtmosphereState = {
+	clockTime: number,
+	brightness: number,
+	ambient: Color3,
+	outdoorAmbient: Color3,
+	colorShiftTop: Color3,
+	fogColor: Color3,
+	fogStart: number,
+	fogEnd: number,
+	shadowSoftness: number,
+	environmentDiffuse: number,
+	environmentSpecular: number,
+	bloom: { intensity: number, size: number, threshold: number },
+	sunRays: { intensity: number, spread: number },
+	colorCorrection: { brightness: number, contrast: number, saturation: number, tint: Color3 },
+	depthOfField: { farIntensity: number, nearIntensity: number, focusDistance: number, inFocusRadius: number },
+	atmosphere: { density: number, offset: number, glare: number, haze: number, color: Color3, decay: Color3 },
+	sky: { sunAngularSize: number, moonAngularSize: number, starCount: number },
+}
+
+function GameConfig.GetAtmosphere(key: string?): AtmosphereState
+	local base = GameConfig.Visual.lighting
+	local machine = GameConfig.GetWeatherMachine(key or "DefaultSky") or GameConfig.GetWeatherMachine("DefaultSky")
+	local isDefault = (key == nil) or (key == "DefaultSky") or (key == "")
+	local fogEnd = if isDefault then base.fogEnd else math.min(base.fogEnd, 920)
+	return {
+		clockTime = if machine then machine.clockTime else base.clockTime,
+		brightness = if machine then machine.brightness else base.brightness,
+		ambient = if machine then machine.ambient else base.ambient,
+		outdoorAmbient = if machine then machine.outdoor else base.outdoorAmbient,
+		colorShiftTop = base.colorShiftTop,
+		fogColor = if machine then machine.fogColor else Color3.fromRGB(190, 224, 248),
+		fogStart = base.fogStart,
+		fogEnd = fogEnd,
+		shadowSoftness = base.shadowSoftness,
+		environmentDiffuse = base.environmentDiffuse,
+		environmentSpecular = base.environmentSpecular,
+		bloom = base.bloom,
+		sunRays = base.sunRays,
+		colorCorrection = base.colorCorrection,
+		depthOfField = base.depthOfField,
+		atmosphere = base.atmosphere,
+		sky = base.sky,
+	}
 end
 
 -- Featured Public Sky Worlds (Growtopia-style named rooms accessible solo or multiplayer).
@@ -4256,89 +4352,72 @@ local function ensureIsland()
 		cloud.Parent = decor
 	end
 
-	-- Studio-grade sunlit conservatory Lighting + Post-Processing stack
-	local lighting = GameConfig.Visual.lighting
-	Lighting.Brightness = 2.35
-	Lighting.Ambient = lighting.ambient
-	Lighting.OutdoorAmbient = lighting.outdoorAmbient
-	Lighting.ColorShift_Top = lighting.colorShiftTop
-	Lighting.ClockTime = 9.8
-	Lighting.GeographicLatitude = 38
-	Lighting.ShadowSoftness = 0.25
-	Lighting.EnvironmentDiffuseScale = 0.72
-	Lighting.EnvironmentSpecularScale = 0.85
+	-- ── Atmosphere: applied from ONE source of truth ─────────────────────────
+	-- All numbers come from GameConfig.GetAtmosphere() so this file, the client
+	-- weather visuals and any future script never fight over Lighting again.
+	local sky_state = GameConfig.GetAtmosphere("DefaultSky")
+
+	Lighting.Brightness = sky_state.brightness
+	Lighting.Ambient = sky_state.ambient
+	Lighting.OutdoorAmbient = sky_state.outdoorAmbient
+	Lighting.ColorShift_Top = sky_state.colorShiftTop
+	Lighting.ClockTime = sky_state.clockTime
+	Lighting.GeographicLatitude = GameConfig.Visual.lighting.geographicLatitude
+	Lighting.ShadowSoftness = sky_state.shadowSoftness
+	Lighting.EnvironmentDiffuseScale = sky_state.environmentDiffuse
+	Lighting.EnvironmentSpecularScale = sky_state.environmentSpecular
 	Lighting.GlobalShadows = true
+	Lighting.FogColor = sky_state.fogColor
+	Lighting.FogStart = sky_state.fogStart
+	Lighting.FogEnd = sky_state.fogEnd
 
-	local sky = Lighting:FindFirstChild("CozySky")
-	if not sky or not sky:IsA("Sky") then
-		if sky then sky:Destroy() end
-		sky = Instance.new("Sky")
-		sky.Name = "CozySky"
-		sky.Parent = Lighting
+	-- Helper: find-or-create a Lighting child of the given class by name.
+	local function ensureEffect(name: string, className: string): Instance
+		local existing = Lighting:FindFirstChild(name)
+		if existing and existing.ClassName == className then
+			return existing
+		elseif existing then
+			existing:Destroy()
+		end
+		local created = Instance.new(className)
+		created.Name = name
+		created.Parent = Lighting
+		return created
 	end
-	(sky :: Sky).SunAngularSize = 14
-	(sky :: Sky).MoonAngularSize = 8
-	(sky :: Sky).StarCount = 2400
 
-	local bloom = Lighting:FindFirstChild("CozyBloom")
-	if not bloom or not bloom:IsA("BloomEffect") then
-		if bloom then bloom:Destroy() end
-		bloom = Instance.new("BloomEffect")
-		bloom.Name = "CozyBloom"
-		bloom.Parent = Lighting
-	end
-	(bloom :: BloomEffect).Intensity = 0.22
-	(bloom :: BloomEffect).Size = 22
-	(bloom :: BloomEffect).Threshold = 1.05
+	local sky = ensureEffect("CozySky", "Sky") :: Sky
+	sky.SunAngularSize = sky_state.sky.sunAngularSize
+	sky.MoonAngularSize = sky_state.sky.moonAngularSize
+	sky.StarCount = sky_state.sky.starCount
 
-	local sunRays = Lighting:FindFirstChild("CozySunRays")
-	if not sunRays or not sunRays:IsA("SunRaysEffect") then
-		if sunRays then sunRays:Destroy() end
-		sunRays = Instance.new("SunRaysEffect")
-		sunRays.Name = "CozySunRays"
-		sunRays.Parent = Lighting
-	end
-	(sunRays :: SunRaysEffect).Intensity = 0.09
-	(sunRays :: SunRaysEffect).Spread = 0.25
+	local bloom = ensureEffect("CozyBloom", "BloomEffect") :: BloomEffect
+	bloom.Intensity = sky_state.bloom.intensity
+	bloom.Size = sky_state.bloom.size
+	bloom.Threshold = sky_state.bloom.threshold
 
-	local cc = Lighting:FindFirstChild("CozyColor")
-	if not cc or not cc:IsA("ColorCorrectionEffect") then
-		if cc then cc:Destroy() end
-		cc = Instance.new("ColorCorrectionEffect")
-		cc.Name = "CozyColor"
-		cc.Parent = Lighting
-	end
-	(cc :: ColorCorrectionEffect).Brightness = 0.02
-	(cc :: ColorCorrectionEffect).Contrast = 0.09
-	(cc :: ColorCorrectionEffect).Saturation = 0.06
-	(cc :: ColorCorrectionEffect).TintColor = Color3.fromRGB(255, 248, 238)
+	local sunRays = ensureEffect("CozySunRays", "SunRaysEffect") :: SunRaysEffect
+	sunRays.Intensity = sky_state.sunRays.intensity
+	sunRays.Spread = sky_state.sunRays.spread
 
-	local dof = Lighting:FindFirstChild("CozyDOF")
-	if not dof or not dof:IsA("DepthOfFieldEffect") then
-		if dof then dof:Destroy() end
-		dof = Instance.new("DepthOfFieldEffect")
-		dof.Name = "CozyDOF"
-		dof.Parent = Lighting
-	end
-	(dof :: DepthOfFieldEffect).FarIntensity = 0.06
-	(dof :: DepthOfFieldEffect).NearIntensity = 0
-	(dof :: DepthOfFieldEffect).FocusDistance = 70
-	(dof :: DepthOfFieldEffect).InFocusRadius = 80
+	local cc = ensureEffect("CozyColor", "ColorCorrectionEffect") :: ColorCorrectionEffect
+	cc.Brightness = sky_state.colorCorrection.brightness
+	cc.Contrast = sky_state.colorCorrection.contrast
+	cc.Saturation = sky_state.colorCorrection.saturation
+	cc.TintColor = sky_state.colorCorrection.tint
 
-	local atmosphere = Lighting:FindFirstChild("CozyAtmosphere")
-	if not atmosphere or not atmosphere:IsA("Atmosphere") then
-		if atmosphere then atmosphere:Destroy() end
-		atmosphere = Instance.new("Atmosphere")
-		atmosphere.Name = "CozyAtmosphere"
-		atmosphere.Parent = Lighting
-	end
-	local cozyAtmosphere = atmosphere :: Atmosphere
-	cozyAtmosphere.Density = 0.22
-	cozyAtmosphere.Offset = 0.22
-	cozyAtmosphere.Glare = 0.22
-	cozyAtmosphere.Haze = 1.35
-	cozyAtmosphere.Color = Color3.fromRGB(205, 228, 252)
-	cozyAtmosphere.Decay = Color3.fromRGB(255, 234, 212)
+	local dof = ensureEffect("CozyDOF", "DepthOfFieldEffect") :: DepthOfFieldEffect
+	dof.FarIntensity = sky_state.depthOfField.farIntensity
+	dof.NearIntensity = sky_state.depthOfField.nearIntensity
+	dof.FocusDistance = sky_state.depthOfField.focusDistance
+	dof.InFocusRadius = sky_state.depthOfField.inFocusRadius
+
+	local atmosphere = ensureEffect("CozyAtmosphere", "Atmosphere") :: Atmosphere
+	atmosphere.Density = sky_state.atmosphere.density
+	atmosphere.Offset = sky_state.atmosphere.offset
+	atmosphere.Glare = sky_state.atmosphere.glare
+	atmosphere.Haze = sky_state.atmosphere.haze
+	atmosphere.Color = sky_state.atmosphere.color
+	atmosphere.Decay = sky_state.atmosphere.decay
 
 	-- Move or create the SpawnLocation in the World Lobby (invisible under TeamSpawn medallion)
 	local spawn = Workspace:FindFirstChild("SpawnLocation")
@@ -4705,8 +4784,7 @@ local function ensureGreenhouseRoof()
 			if px <= -13 or (px >= -5 and px <= 5) or px >= 13 then
 				buildDecorPart("Picket", Vector3.new(0.4, 1.65, 0.35),
 					CFrame.new(gridCenter.X + px, fenceY, fz),
-					if (i + 12) % 2 == 0 then GameConfig.Visual.wood else GameConfig.Visual.cream,
-					Enum.Material.Wood, roof, nil, true)
+					GameConfig.Visual.cream, Enum.Material.Wood, roof, nil, true)
 			end
 		end
 	end
@@ -4721,8 +4799,129 @@ local function ensureGreenhouseRoof()
 		for i = -6, 6 do
 			buildDecorPart("SidePicket", Vector3.new(0.35, 1.65, 0.4),
 				CFrame.new(fx, fenceY, gridCenter.Z + i * 2),
-				if (i + 6) % 2 == 0 then GameConfig.Visual.wood else GameConfig.Visual.cream,
-				Enum.Material.Wood, roof, nil, true)
+				GameConfig.Visual.cream, Enum.Material.Wood, roof, nil, true)
+		end
+	end
+
+	-- ── Glazed perimeter walls (Phase 1 hero pass) ───────────────────────────
+	-- A Victorian conservatory reads as a conservatory because of its iron
+	-- glazing grid, not its roof colour. These walls close the pavilion with
+	-- 6-stud glass modules, keep the twin-aisle doorways open (X = ±9 on the
+	-- long faces, centre on each gable end), and add sills, transoms, gutter
+	-- and window boxes so the silhouette reads from 200+ studs away.
+	local wallBottom = topY + 1.35
+	local wallHeight = (topY + eaveH - 0.2) - wallBottom
+	local doorHeight = 7.0
+	local iron = GameConfig.Visual.iron
+	local brass = GameConfig.Visual.gold
+
+	local function buildGlazedWall(originCF: CFrame, glassRuns: { { number } }, doorRuns: { { number } })
+		local function wallPart(name: string, size: Vector3, localX: number, localY: number, color: Color3, mat: Enum.Material, collide: boolean): Part
+			return buildDecorPart(name, size, originCF * CFrame.new(localX, localY, 0), color, mat, roof, nil, collide)
+		end
+
+		for _, run in ipairs(glassRuns) do
+			local x0, x1 = run[1], run[2]
+			local len = x1 - x0
+			local cx = (x0 + x1) / 2
+			local modules = math.max(1, math.floor(len / 6 + 0.5))
+			local module = len / modules
+
+			-- Sill, mid transom rail and head plate give the wall 3 readable bands.
+			wallPart("WallSill", Vector3.new(len, 0.45, 0.95), cx, 0.22, GameConfig.Visual.stoneLight, Enum.Material.Slate, true)
+			wallPart("WallTransom", Vector3.new(len, 0.2, 0.55), cx, wallHeight * 0.52, iron, Enum.Material.Metal, false).CastShadow = false
+			wallPart("WallHead", Vector3.new(len, 0.42, 0.8), cx, wallHeight + 0.2, iron, Enum.Material.Metal, true)
+
+			-- Vertical iron mullions every module.
+			for m = 0, modules do
+				wallPart("Mullion", Vector3.new(0.18, wallHeight, 0.42), x0 + m * module, wallHeight / 2, iron, Enum.Material.Metal, false).CastShadow = false
+			end
+
+			-- Two rows of glass panes per module (lower band + clerestory band).
+			local lowerTop = wallHeight * 0.52 - 0.12
+			local lowerH = lowerTop - 0.48
+			local upperBottom = wallHeight * 0.52 + 0.12
+			local upperH = (wallHeight - 0.42) - upperBottom
+			for m = 0, modules - 1 do
+				local px = x0 + (m + 0.5) * module
+				local paneW = module - 0.24
+				local low = wallPart("GlassPaneLow", Vector3.new(paneW, lowerH, 0.16), px, 0.48 + lowerH / 2, GameConfig.Visual.glassTint, Enum.Material.Glass, true)
+				low.Transparency = 0.55
+				low.Reflectance = 0.18
+				low.CastShadow = false
+				if upperH > 0.4 then
+					local up = wallPart("GlassPaneHigh", Vector3.new(paneW, upperH, 0.16), px, upperBottom + upperH / 2, GameConfig.Visual.glassTint, Enum.Material.Glass, true)
+					up.Transparency = 0.55
+					up.Reflectance = 0.18
+					up.CastShadow = false
+				end
+			end
+		end
+
+		-- Door apertures: brass threshold, iron lintel, gold crest and a
+		-- clerestory pane above so the opening does not read as a hole.
+		for _, run in ipairs(doorRuns) do
+			local x0, x1 = run[1], run[2]
+			local w = x1 - x0
+			local cx = (x0 + x1) / 2
+			wallPart("DoorThreshold", Vector3.new(w, 0.14, 1.1), cx, 0.07, GameConfig.Visual.brassDark, Enum.Material.Metal, false).CastShadow = false
+			wallPart("DoorLintel", Vector3.new(w + 0.5, 0.6, 0.95), cx, doorHeight, iron, Enum.Material.Metal, true)
+			wallPart("DoorCrest", Vector3.new(1.15, 0.85, 0.95), cx, doorHeight + 0.75, brass, Enum.Material.Metal, false)
+			local transomH = (wallHeight - 0.42) - (doorHeight + 0.4)
+			if transomH > 0.4 then
+				local pane = wallPart("DoorTransom", Vector3.new(w - 0.3, transomH, 0.16), cx, doorHeight + 0.4 + transomH / 2, GameConfig.Visual.glassTint, Enum.Material.Glass, false)
+				pane.Transparency = 0.55
+				pane.Reflectance = 0.18
+				pane.CastShadow = false
+			end
+		end
+	end
+
+	-- Long faces (Z = ±halfZ): doors aligned to the twin aisles at X = ±9.
+	for _, sideZ in ipairs({ -1, 1 }) do
+		local z = gridCenter.Z + sideZ * halfZ
+		buildGlazedWall(
+			CFrame.new(gridCenter.X, wallBottom, z),
+			{ { -spanX / 2, -12 }, { -6, 6 }, { 12, spanX / 2 } },
+			{ { -12, -6 }, { 6, 12 } }
+		)
+	end
+
+	-- Gable ends (X = ±spanX/2): central doorway, two glass runs each side.
+	for _, sideX in ipairs({ -1, 1 }) do
+		local x = gridCenter.X + sideX * (spanX / 2)
+		buildGlazedWall(
+			CFrame.new(x, wallBottom, gridCenter.Z) * CFrame.Angles(0, math.rad(90), 0),
+			{ { -halfZ, -3 }, { 3, halfZ } },
+			{ { -3, 3 } }
+		)
+		-- Gold roundel crowning each gable end.
+		buildDecorPart("GableRoundel", Vector3.new(1.3, 1.3, 0.5),
+			CFrame.new(x, wallBottom + wallHeight + 0.9, gridCenter.Z), brass, Enum.Material.Metal, roof, Enum.PartType.Ball, false).CastShadow = false
+	end
+
+	-- Rain gutter along both eaves + two downspouts per side.
+	for _, sideZ in ipairs({ -1, 1 }) do
+		local gz = gridCenter.Z + sideZ * (halfZ + 0.62)
+		buildDecorPart("EaveGutter", Vector3.new(spanX + 2.4, 0.32, 0.55),
+			CFrame.new(gridCenter.X, topY + eaveH - 0.06, gz), iron, Enum.Material.Metal, roof, nil, false).CastShadow = false
+		for _, gx in ipairs({ -16, 16 }) do
+			buildDecorPart("Downspout", Vector3.new(0.26, wallHeight - 0.6, 0.26),
+				CFrame.new(gridCenter.X + gx, wallBottom + wallHeight / 2, gz), iron, Enum.Material.Metal, roof, nil, false).CastShadow = false
+		end
+	end
+
+	-- Glazed terracotta window boxes: the "story props" that make the glass
+	-- house feel lived in from close range (8 boxes, 16 parts total).
+	for _, bx in ipairs({ -18, -3, 3, 18 }) do
+		for _, sideZ in ipairs({ -1, 1 }) do
+			local bz = gridCenter.Z + sideZ * (halfZ - 0.72)
+			buildDecorPart("WindowBox", Vector3.new(3.4, 0.55, 0.8),
+				CFrame.new(gridCenter.X + bx, wallBottom + 0.72, bz), GameConfig.Visual.terracotta, Enum.Material.Slate, roof, nil, false).CastShadow = false
+			buildDecorPart("WindowBloom", Vector3.new(2.9, 0.48, 0.55),
+				CFrame.new(gridCenter.X + bx, wallBottom + 1.06, bz),
+				if bx < 0 then GameConfig.Visual.flowerPink else GameConfig.Visual.flowerYellow,
+				Enum.Material.Grass, roof, nil, false).CastShadow = false
 		end
 	end
 
@@ -17703,21 +17902,20 @@ local function applyLightingAtmosphere(weatherType: string)
 	elseif lookupKey == "SuperSun" then
 		lookupKey = "SunnyBoost"
 	end
-	local machine = GameConfig.GetWeatherMachine(lookupKey) or GameConfig.GetWeatherMachine("DefaultSky")
-	if not machine then
-		return
-	end
-	local fogEnd = if lookupKey == "DefaultSky" then 1400 else 920
+	-- Same single source of truth the server uses (GameConfig.GetAtmosphere).
+	-- If a weather machine is missing we still fall back to the default sky
+	-- instead of leaving the world in half-tweened lighting.
+	local state = GameConfig.GetAtmosphere(lookupKey)
 	TweenService:Create(
 		Lighting,
 		TweenInfo.new(1.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 		{
-			ClockTime = machine.clockTime,
-			Brightness = machine.brightness,
-			Ambient = machine.ambient,
-			OutdoorAmbient = machine.outdoor,
-			FogColor = machine.fogColor,
-			FogEnd = fogEnd,
+			ClockTime = state.clockTime,
+			Brightness = state.brightness,
+			Ambient = state.ambient,
+			OutdoorAmbient = state.outdoorAmbient,
+			FogColor = state.fogColor,
+			FogEnd = state.fogEnd,
 		}
 	):Play()
 end
