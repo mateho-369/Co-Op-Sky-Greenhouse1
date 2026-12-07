@@ -16,6 +16,9 @@
       "RemoteManager": {
         "$path": "src/ServerScriptService/RemoteManager.luau"
       },
+      "SculptUtil": {
+        "$path": "src/ServerScriptService/SculptUtil.luau"
+      },
       "DataManager": {
         "$path": "src/ServerScriptService/DataManager.luau"
       },
@@ -51,6 +54,18 @@
       },
       "LandManager": {
         "$path": "src/ServerScriptService/LandManager.server.luau"
+      },
+      "MiningCraftingManager": {
+        "$path": "src/ServerScriptService/MiningCraftingManager.server.luau"
+      },
+      "BossManager": {
+        "$path": "src/ServerScriptService/BossManager.server.luau"
+      },
+      "WorldVisitManager": {
+        "$path": "src/ServerScriptService/WorldVisitManager.server.luau"
+      },
+      "ToolManager": {
+        "$path": "src/ServerScriptService/ToolManager.server.luau"
       }
     },
     "StarterPlayer": {

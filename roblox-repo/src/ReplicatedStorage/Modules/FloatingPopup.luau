@@ -18,36 +18,42 @@ local function spawnPopup(worldPosition: Vector3, text: string, color: Color3, s
 		return
 	end
 
-	-- Anchor the billboard to a temporary Attachment placed exactly at the
-	-- world position so it tracks that spot (not the player). StudsOffsetWorldSpace
-	-- is an offset from the Adornee, not an absolute position.
+	-- Anchor the billboard to a temporary Attachment on Workspace.Terrain (a valid BasePart)
+	-- so world coordinates position reliably in Roblox Studio.
 	local adornee = Instance.new("Attachment")
-	adornee.CFrame = CFrame.new(worldPosition)
-	adornee.Parent = Workspace
+	adornee.WorldCFrame = CFrame.new(worldPosition)
+	adornee.Parent = Workspace.Terrain
 
+	local width = math.floor(136 * (scale / 0.28))
+	local height = math.floor(38 * (scale / 0.28))
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "FloatingPopup"
 	billboard.MaxDistance = 70
-	billboard.Size = UDim2.fromScale(scale, scale * 0.5)
+	billboard.Size = UDim2.fromOffset(width, height)
 	billboard.AlwaysOnTop = true
 	billboard.Adornee = adornee
 	billboard.StudsOffsetWorldSpace = Vector3.zero
 	billboard.Parent = Workspace
 
-	-- Background frame for readability against any backdrop
+	-- Sleek botanical slate capsule for crisp readability against any sky backdrop
 	local frame = Instance.new("Frame")
 	frame.Size = UDim2.fromScale(1, 1)
-	frame.BackgroundColor3 = Color3.fromRGB(20, 16, 10)
-	frame.BackgroundTransparency = 0.25
+	frame.BackgroundColor3 = Color3.fromRGB(18, 28, 23)
+	frame.BackgroundTransparency = 0.08
 	frame.BorderSizePixel = 0
 	frame.Parent = billboard
 	local corner = Instance.new("UICorner", frame)
-	corner.CornerRadius = UDim.new(0, 8)
+	corner.CornerRadius = UDim.new(0, 12)
 	local stroke = Instance.new("UIStroke", frame)
 	stroke.Color = color
-	stroke.Thickness = 2
-	stroke.Transparency = 0.6
+	stroke.Thickness = 1.6
+	stroke.Transparency = 0.25
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	local pad = Instance.new("UIPadding", frame)
+	pad.PaddingLeft = UDim.new(0.08, 0)
+	pad.PaddingRight = UDim.new(0.08, 0)
+	pad.PaddingTop = UDim.new(0.12, 0)
+	pad.PaddingBottom = UDim.new(0.12, 0)
 
 	local label = Instance.new("TextLabel")
 	label.Text = text

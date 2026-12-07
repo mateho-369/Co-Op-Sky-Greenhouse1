@@ -22,18 +22,33 @@ export type PlayerData = {
 	gems: number,
 	totalHarvests: number,
 	rebirths: number,
-	toolLevel: number, -- watering can tier (1..3)
-	basketLevel: number, -- harvest basket tier (1..3)
+	toolLevel: number, -- watering can tier (1..25)
+	basketLevel: number, -- harvest basket tier (1..25)
+	pickaxeLevel: number, -- sky pickaxe tier (1..25)
+	bladeLevel: number, -- celestial blade tier (1..25)
 	unlockedSeeds: { [string]: boolean },
 	seedInventory: { [string]: number },
-	crates: { [string]: number }, -- raw crop crates and processed treats awaiting delivery
+	crates: { [string]: number },
+	ores: { [string]: number },
+	equippedRelics: { [string]: boolean },
 	passFlags: PassFlags,
 	processedReceipts: { [string]: boolean },
 	unlockedPlots: number,
 	firstHarvestCompleted: boolean,
-	weatherTickets: { [string]: number }, -- purchased weather tickets ready to activate
-	pets: { [string]: boolean }, -- owned pet types (pet key -> true)
-	activePet: string?, -- currently summoned pet type (nil = no pet out)
+	weatherTickets: { [string]: number },
+	ownedWeathers: { [string]: boolean },
+	pets: { [string]: boolean },
+	petLevels: { [string]: number },
+	activePet: string?,
+	bossKills: number,
+	oresMined: number,
+	craftedItems: number,
+	storyClaimed: { [string]: boolean },
+	lastDailyDay: number,
+	dailyStreak: number,
+	redeemedCodes: { [string]: boolean },
+	groupGiftClaimed: boolean,
+	houseLevel: number,
 }
 
 local DATASTORE_NAME = "CoOpSkyGreenhouseData"
@@ -55,16 +70,31 @@ local function defaultData(): PlayerData
 		rebirths = 0,
 		toolLevel = 1,
 		basketLevel = 1,
+		pickaxeLevel = 1,
+		bladeLevel = 1,
 		unlockedSeeds = { [starterSeed] = true },
 		seedInventory = { [starterSeed] = GameConfig.Economy.freeStarterSeedCount },
 		crates = {},
+		ores = {},
+		equippedRelics = {},
 		passFlags = {},
 		processedReceipts = {},
 		unlockedPlots = 0,
 		firstHarvestCompleted = false,
 		weatherTickets = {},
+		ownedWeathers = { DefaultSky = true },
 		pets = {},
+		petLevels = {},
 		activePet = nil,
+		bossKills = 0,
+		oresMined = 0,
+		craftedItems = 0,
+		storyClaimed = {},
+		lastDailyDay = 0,
+		dailyStreak = 0,
+		redeemedCodes = {},
+		groupGiftClaimed = false,
+		houseLevel = 1,
 	}
 end
 
@@ -84,8 +114,17 @@ local function normalize(raw: any): PlayerData
 		data.rebirths = integer(raw.rebirths, data.rebirths)
 		data.toolLevel = math.clamp(integer(raw.toolLevel, data.toolLevel), 1, #GameConfig.Tools.wateringCan.tiers)
 		data.basketLevel = math.clamp(integer(raw.basketLevel, data.basketLevel), 1, #GameConfig.Tools.harvestBasket.tiers)
+		data.pickaxeLevel = math.clamp(integer(raw.pickaxeLevel, data.pickaxeLevel), 1, #GameConfig.Tools.pickaxe.tiers)
+		data.bladeLevel = math.clamp(integer(raw.bladeLevel, data.bladeLevel), 1, #GameConfig.Tools.skyBlade.tiers)
 		data.unlockedPlots = integer(raw.unlockedPlots, data.unlockedPlots)
 		data.firstHarvestCompleted = raw.firstHarvestCompleted == true
+		data.bossKills = integer(raw.bossKills, 0)
+		data.oresMined = integer(raw.oresMined, 0)
+		data.craftedItems = integer(raw.craftedItems, 0)
+		data.lastDailyDay = integer(raw.lastDailyDay, 0)
+		data.dailyStreak = math.clamp(integer(raw.dailyStreak, 0), 0, 7)
+		data.groupGiftClaimed = raw.groupGiftClaimed == true
+		data.houseLevel = math.clamp(integer(raw.houseLevel, 1), 1, GameConfig.HouseMaxLevel)
 
 		if type(raw.passFlags) == "table" then
 			for name, enabled in pairs(raw.passFlags) do
@@ -97,6 +136,9 @@ local function normalize(raw: any): PlayerData
 			end
 		end
 		if type(raw.seedInventory) == "table" then
+			if data.firstHarvestCompleted then
+				data.seedInventory = {}
+			end
 			for name, count in pairs(raw.seedInventory) do
 				if type(name) == "string" and GameConfig.Crops[name] ~= nil then
 					local normalizedCount = integer(count, 0)
@@ -125,6 +167,23 @@ local function normalize(raw: any): PlayerData
 				end
 			end
 		end
+		if type(raw.ores) == "table" then
+			for oreKey, count in pairs(raw.ores) do
+				if type(oreKey) == "string" and GameConfig.Ores[oreKey] ~= nil then
+					local n = integer(count, 0)
+					if n > 0 then
+						data.ores[oreKey] = n
+					end
+				end
+			end
+		end
+		if type(raw.equippedRelics) == "table" then
+			for relicKey, owned in pairs(raw.equippedRelics) do
+				if type(relicKey) == "string" and owned == true and GameConfig.CraftRecipes[relicKey] ~= nil then
+					data.equippedRelics[relicKey] = true
+				end
+			end
+		end
 		if type(raw.processedReceipts) == "table" then
 			for receiptId, processed in pairs(raw.processedReceipts) do
 				if type(receiptId) == "string" and processed == true then
@@ -142,16 +201,45 @@ local function normalize(raw: any): PlayerData
 				end
 			end
 		end
+		if type(raw.ownedWeathers) == "table" then
+			for key, owned in pairs(raw.ownedWeathers) do
+				if type(key) == "string" and owned == true and GameConfig.GetWeatherMachine(key) ~= nil then
+					data.ownedWeathers[key] = true
+				end
+			end
+		end
+		data.ownedWeathers.DefaultSky = true
+		if type(raw.storyClaimed) == "table" then
+			for key, claimed in pairs(raw.storyClaimed) do
+				if claimed == true then
+					data.storyClaimed[tostring(key)] = true
+				end
+			end
+		end
+		if type(raw.redeemedCodes) == "table" then
+			for codeKey, used in pairs(raw.redeemedCodes) do
+				if type(codeKey) == "string" and used == true then
+					data.redeemedCodes[codeKey] = true
+				end
+			end
+		end
 		if type(raw.pets) == "table" then
 			for key, owned in pairs(raw.pets) do
 				if type(key) == "string" and GameConfig.GetPetType(key) ~= nil
 					and owned == true then
 					data.pets[key] = true
+					data.petLevels[key] = 1
+				end
+			end
+		end
+		if type(raw.petLevels) == "table" then
+			for key, lvl in pairs(raw.petLevels) do
+				if type(key) == "string" and data.pets[key] then
+					data.petLevels[key] = math.clamp(integer(lvl, 1), 1, GameConfig.PetMaxLevel)
 				end
 			end
 		end
 		if type(raw.activePet) == "string" and GameConfig.GetPetType(raw.activePet) ~= nil then
-			-- Only keep activePet if the player actually owns it.
 			if data.pets[raw.activePet] then
 				data.activePet = raw.activePet
 			end
@@ -195,13 +283,46 @@ function DataManager.SaveAll()
 	end
 end
 
+local function syncLeaderstats(player: Player, data: PlayerData)
+	local ls = player:FindFirstChild("leaderstats")
+	if not ls then
+		local folder = Instance.new("Folder")
+		folder.Name = "leaderstats"
+		folder.Parent = player
+		ls = folder
+	end
+	local function setStat(statName: string, val: number)
+		local v = ls:FindFirstChild(statName)
+		if not v or not v:IsA("IntValue") then
+			local nv = Instance.new("IntValue")
+			nv.Name = statName
+			nv.Value = val
+			nv.Parent = ls
+		else
+			(v :: IntValue).Value = val
+		end
+	end
+	setStat("Coins", math.floor(data.coins))
+	setStat("Gems", math.floor(data.gems))
+	setStat("Ascensions", math.floor(data.rebirths))
+	setStat("Bosses", math.floor(data.bossKills))
+	player:SetAttribute("ToolLevel", data.toolLevel)
+	player:SetAttribute("BasketLevel", data.basketLevel)
+	player:SetAttribute("PickaxeLevel", data.pickaxeLevel)
+	player:SetAttribute("BladeLevel", data.bladeLevel)
+end
+
 -- Broadcasts the player's own data to their client only (never other
 -- players' data). Coins earned in loop are persisted by the 60s auto-save
 -- and the leave-time save; purchases additionally call SavePlayer directly.
 function DataManager.NotifyChanged(player: Player)
+	local data = sessions[player]
+	if data then
+		syncLeaderstats(player, data)
+	end
 	local event = RemoteManager.GetEvent("PlayerDataUpdated")
 	if event then
-		event:FireClient(player, { data = sessions[player] })
+		event:FireClient(player, { data = data })
 	end
 end
 
@@ -230,6 +351,28 @@ local function onPlayerAdded(player: Player)
 	end
 	sessions[player] = data
 	print("[CoOp] DataManager: loaded " .. player.Name)
+	local groupCfg = GameConfig.Group
+	if groupCfg and groupCfg.groupId and groupCfg.groupId > 0 then
+		task.spawn(function()
+			local okGrp, inGrp = pcall(function()
+				return player:IsInGroup(groupCfg.groupId)
+			end)
+			if okGrp and inGrp == true and player.Parent == Players then
+				player:SetAttribute("InOfficialGroup", true)
+				if not data.groupGiftClaimed then
+					data.groupGiftClaimed = true
+					data.coins += (groupCfg.joinGiftCoins or 500)
+					data.gems += (groupCfg.joinGiftGems or 15)
+					DataManager.NotifyChanged(player)
+					DataManager.SavePlayer(player)
+					local notifyEv = RemoteManager.GetEvent("Notify")
+					if notifyEv then
+						notifyEv:FireClient(player, "👑 Group Member Perk Active (+15% Coins & +500c +15💎 Gift)!", "Success")
+					end
+				end
+			end
+		end)
+	end
 	if dataStore and raw then
 		DataManager.SavePlayer(player)
 	end
@@ -259,7 +402,41 @@ end
 -- the world for everyone), so they are stored under a single world key,
 -- not per-player. This keeps land ownership safe across saves.
 local WORLD_DATA_KEY = "world_land"
-local worldLand: { string } = {} -- owned land slot ids
+local WORLD_TIER_KEY = "world_land_tiers"
+local WORLD_WEATHER_KEY = "world_weather"
+local worldLand: { string } = {}
+local worldLandTiers: { [string]: number } = {}
+local worldWeather: string = "DefaultSky"
+
+function DataManager.LoadWorldWeather(): string
+	if not dataStore then
+		return worldWeather
+	end
+	local ok, raw = pcall(function()
+		return dataStore:GetAsync(WORLD_WEATHER_KEY)
+	end)
+	if ok and type(raw) == "string" and GameConfig.GetWeatherMachine(raw) ~= nil then
+		worldWeather = raw
+	end
+	return worldWeather
+end
+
+function DataManager.GetWorldWeather(): string
+	return worldWeather
+end
+
+function DataManager.SetWorldWeather(key: string): boolean
+	if not GameConfig.GetWeatherMachine(key) then
+		return false
+	end
+	worldWeather = key
+	if dataStore then
+		pcall(function()
+			dataStore:SetAsync(WORLD_WEATHER_KEY, worldWeather)
+		end)
+	end
+	return true
+end
 
 function DataManager.LoadWorldLand(): { string }
 	if not dataStore then
@@ -273,9 +450,20 @@ function DataManager.LoadWorldLand(): { string }
 		for _, id in ipairs(raw) do
 			if type(id) == "string" and GameConfig.GetLandSlot(id) ~= nil then
 				table.insert(result, id)
+				worldLandTiers[id] = 1
 			end
 		end
 		worldLand = result
+		local tok, traw = pcall(function()
+			return dataStore:GetAsync(WORLD_TIER_KEY)
+		end)
+		if tok and type(traw) == "table" then
+			for id, tier in pairs(traw) do
+				if type(id) == "string" and type(tier) == "number" and GameConfig.GetLandSlot(id) ~= nil then
+					worldLandTiers[id] = math.clamp(math.floor(tier), 1, GameConfig.LandMaxTier)
+				end
+			end
+		end
 		return result
 	end
 	return {}
@@ -287,6 +475,7 @@ function DataManager.SaveWorldLand(): boolean
 	end
 	local ok = pcall(function()
 		dataStore:SetAsync(WORLD_DATA_KEY, worldLand)
+		dataStore:SetAsync(WORLD_TIER_KEY, worldLandTiers)
 	end)
 	if not ok then
 		warn("[CoOp] DataManager: failed to save world land data")
@@ -302,6 +491,18 @@ function DataManager.GetOwnedLand(): { string }
 	return result
 end
 
+function DataManager.GetLandTiers(): { [string]: number }
+	local copy: { [string]: number } = {}
+	for _, id in ipairs(worldLand) do
+		copy[id] = worldLandTiers[id] or 1
+	end
+	return copy
+end
+
+function DataManager.GetLandTier(id: string): number
+	return worldLandTiers[id] or 1
+end
+
 function DataManager.OwnLand(id: string): boolean
 	if not GameConfig.GetLandSlot(id) then
 		return false
@@ -312,8 +513,25 @@ function DataManager.OwnLand(id: string): boolean
 		end
 	end
 	table.insert(worldLand, id)
+	worldLandTiers[id] = 1
 	DataManager.SaveWorldLand()
 	return true
+end
+
+function DataManager.UpgradeLandTier(id: string): number?
+	local cur = worldLandTiers[id]
+	if not cur then
+		for _, owned in ipairs(worldLand) do
+			if owned == id then cur = 1 break end
+		end
+	end
+	if not cur or cur >= GameConfig.LandMaxTier then
+		return nil
+	end
+	local nextTier = cur + 1
+	worldLandTiers[id] = nextTier
+	DataManager.SaveWorldLand()
+	return nextTier
 end
 
 function DataManager.Init()
@@ -517,46 +735,156 @@ end
 
 function DataManager.AddPet(player: Player, key: string): boolean
 	local data = sessions[player]
-	if not data then
-		return false
-	end
-	if not GameConfig.GetPetType(key) then
-		return false
-	end
+	if not data then return false end
+	if not GameConfig.GetPetType(key) then return false end
 	data.pets[key] = true
+	if not data.petLevels[key] then
+		data.petLevels[key] = 1
+	end
 	return true
+end
+
+function DataManager.GetPetLevel(player: Player, key: string): number
+	local data = sessions[player]
+	if not data or not data.pets[key] then return 0 end
+	return data.petLevels[key] or 1
+end
+
+function DataManager.UpgradePetLevel(player: Player, key: string): number?
+	local data = sessions[player]
+	if not data or not data.pets[key] then return nil end
+	local cur = data.petLevels[key] or 1
+	if cur >= GameConfig.PetMaxLevel then return nil end
+	data.petLevels[key] = cur + 1
+	return data.petLevels[key]
 end
 
 function DataManager.HasPet(player: Player, key: string): boolean
 	local data = sessions[player]
-	if not data then
-		return false
-	end
+	if not data then return false end
 	return data.pets[key] == true
 end
 
 function DataManager.SetActivePet(player: Player, key: string?): boolean
 	local data = sessions[player]
-	if not data then
-		return false
-	end
+	if not data then return false end
 	if key == nil then
 		data.activePet = nil
 		return true
 	end
-	if not GameConfig.GetPetType(key) or not data.pets[key] then
-		return false
-	end
+	if not GameConfig.GetPetType(key) or not data.pets[key] then return false end
 	data.activePet = key
 	return true
 end
 
 function DataManager.GetActivePet(player: Player): string?
 	local data = sessions[player]
-	if not data then
-		return nil
-	end
+	if not data then return nil end
 	return data.activePet
+end
+
+function DataManager.AddOre(player: Player, oreKey: string, count: number)
+	local data = sessions[player]
+	if not data or not GameConfig.Ores[oreKey] then return end
+	data.ores[oreKey] = (data.ores[oreKey] or 0) + math.max(0, math.floor(count))
+end
+
+function DataManager.RemoveOre(player: Player, oreKey: string, count: number): boolean
+	local data = sessions[player]
+	if not data then return false end
+	local have = data.ores[oreKey] or 0
+	if have < count then return false end
+	local rem = have - count
+	data.ores[oreKey] = if rem > 0 then rem else nil
+	return true
+end
+
+local serverPartyExpiresAt = 0
+local serverPartyHost = ""
+
+function DataManager.ActivateServerPartyBoost(hostName: string, durationSeconds: number)
+	local now = os.time()
+	local base = math.max(now, serverPartyExpiresAt)
+	serverPartyExpiresAt = base + math.max(60, math.floor(durationSeconds))
+	serverPartyHost = hostName
+	local ev = RemoteManager.GetEvent("ServerBoostUpdated")
+	if ev then
+		ev:SetAttribute("ExpiresAt", serverPartyExpiresAt)
+		ev:SetAttribute("HostName", serverPartyHost)
+		ev:FireAllClients({
+			active = true,
+			expiresAt = serverPartyExpiresAt,
+			hostName = serverPartyHost,
+			multiplier = 2,
+		})
+	end
+end
+
+function DataManager.GetServerPartyMultiplier(): number
+	if serverPartyExpiresAt > os.time() then
+		return 2
+	end
+	return 1
+end
+
+function DataManager.GetPlayerPowerBonuses(player: Player): { coinMult: number, miningMult: number, bossMult: number, luckBonus: number }
+	local data = sessions[player]
+	if not data then
+		return { coinMult = 1, miningMult = 1, bossMult = 1, luckBonus = 0 }
+	end
+	local coinMult = 1 + (data.basketLevel - 1) * 0.05
+	local miningMult = 1
+	local bossMult = 1
+	local luckBonus = 0
+
+	local ascensionBonus = 1 + data.rebirths * 0.2
+	miningMult *= ascensionBonus
+	bossMult *= ascensionBonus
+
+	if data.activePet and data.pets[data.activePet] then
+		local petCfg = GameConfig.GetPetType(data.activePet)
+		local pLv = data.petLevels[data.activePet] or 1
+		if petCfg then
+			local levelScale = 1 + (pLv - 1) * 0.06
+			coinMult += (petCfg.coinBonus or 0) * levelScale
+		end
+	end
+
+	if data.equippedRelics.StarlightPickCharm then miningMult += 0.70 end
+	if data.equippedRelics.EmeraldHarvestRelic then
+		coinMult += 0.65
+		luckBonus += 0.20
+	end
+	if data.equippedRelics.DragonbaneCharm then bossMult += 0.85 end
+	if data.equippedRelics.CelestialCrown then
+		coinMult += 1.25
+		miningMult += 1.25
+		bossMult += 1.25
+	end
+	if data.passFlags.MegaHarvestBasket then
+		coinMult += 0.25
+	end
+	if data.passFlags.VIPSkyCrown then
+		coinMult += 0.50
+		miningMult += 0.50
+		bossMult += 0.50
+	end
+	if player:GetAttribute("InOfficialGroup") == true then
+		coinMult += (GameConfig.Group and GameConfig.Group.coinBonus or 0.15)
+	end
+	local houseTier = GameConfig.GetHouseTier(data.houseLevel)
+	if houseTier and (houseTier.coinBonusPct or 0) > 0 then
+		coinMult += (houseTier.coinBonusPct or 0) / 100
+	end
+	if DataManager.GetServerPartyMultiplier() > 1 then
+		coinMult *= 2
+	end
+	return {
+		coinMult = coinMult,
+		miningMult = miningMult,
+		bossMult = bossMult,
+		luckBonus = luckBonus,
+	}
 end
 
 function DataManager.GetPassFlag(player: Player, flagName: string): boolean
@@ -569,16 +897,19 @@ function DataManager.GetRebirthMultiplier(data: PlayerData): number
 end
 
 function DataManager.CanRebirth(data: PlayerData): boolean
-	return data.coins >= GameConfig.Economy.rebirthCost
+	return data.coins >= GameConfig.GetRebirthCost(data.rebirths)
 end
 
 function DataManager.Rebirth(player: Player): boolean
 	local data = sessions[player]
-	if not data or not DataManager.CanRebirth(data) then
+	if not data then return false end
+	local cost = GameConfig.GetRebirthCost(data.rebirths)
+	if data.coins < cost then
 		return false
 	end
-	data.coins -= GameConfig.Economy.rebirthCost
+	data.coins -= cost
 	data.rebirths += 1
+	data.gems += 25 + data.rebirths * 10
 	DataManager.NotifyChanged(player)
 	DataManager.SavePlayer(player)
 	return true

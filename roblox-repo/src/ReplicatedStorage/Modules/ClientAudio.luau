@@ -12,10 +12,10 @@ local SoundService = game:GetService("SoundService")
 
 local ClientAudio = {}
 
--- Fill these in with real audio asset IDs (or leave them to no-op).
+-- Built-in Roblox SFX + slots for your Creator Store SoundIds:
 local SOUND_IDS: { [string]: string } = {
 	plant = "rbxassetid://0",
-	water = "rbxassetid://0",
+	water = "rbxasset://sounds/impact_water.mp3",
 	harvest = "rbxassetid://0",
 	coin = "rbxassetid://0",
 	combo = "rbxassetid://0",

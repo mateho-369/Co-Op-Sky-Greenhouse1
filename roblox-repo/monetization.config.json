@@ -1,0 +1,73 @@
+{
+  "groupId": 0,
+  "privateServerPassId": 0,
+  "passes": {
+    "AutoWaterCan": {
+      "name": "Auto-Water Can",
+      "recommendedRobux": 149,
+      "productId": 0
+    },
+    "MegaHarvestBasket": {
+      "name": "Mega Harvest Basket",
+      "recommendedRobux": 249,
+      "productId": 0
+    },
+    "AutoCollectMagnet": {
+      "name": "Magnet Harvest Aura",
+      "recommendedRobux": 299,
+      "productId": 0
+    },
+    "VIPGoldenCart": {
+      "name": "VIP Golden Cart (2x Team)",
+      "recommendedRobux": 349,
+      "productId": 0
+    },
+    "ExtraPlotSlot": {
+      "name": "+1 Sky Plot Slot",
+      "recommendedRobux": 399,
+      "productId": 0
+    },
+    "VIPSkyCrown": {
+      "name": "VIP Celestial Crown",
+      "recommendedRobux": 699,
+      "productId": 0
+    }
+  },
+  "products": {
+    "StarterBundle": {
+      "name": "Pro Sky Starter Pack",
+      "recommendedRobux": 79,
+      "productId": 0
+    },
+    "TriggerRainbowRain": {
+      "name": "Server 3x Rainbow Rain",
+      "recommendedRobux": 49,
+      "productId": 0
+    },
+    "GemPouchSmall": {
+      "name": "Emerald Gem Pouch (+120 Gems)",
+      "recommendedRobux": 69,
+      "productId": 0
+    },
+    "StarterCoinPack": {
+      "name": "Royal Coin Chest (+5,000 Coins)",
+      "recommendedRobux": 99,
+      "productId": 0
+    },
+    "TriggerStarfallEvent": {
+      "name": "Server Starfall Storm",
+      "recommendedRobux": 149,
+      "productId": 0
+    },
+    "ServerPartyBoost": {
+      "name": "Server 2x Party Boost (15m)",
+      "recommendedRobux": 199,
+      "productId": 0
+    },
+    "GemVaultLarge": {
+      "name": "Royal Gem Vault (+550 Gems)",
+      "recommendedRobux": 299,
+      "productId": 0
+    }
+  }
+}

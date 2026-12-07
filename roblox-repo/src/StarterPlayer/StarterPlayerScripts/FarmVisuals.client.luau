@@ -60,74 +60,297 @@ local function mutationColor(mutation: string): Color3
 	return Color3.new(1, 1, 1)
 end
 
+local function addCropPart(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cf: CFrame,
+	color: Color3,
+	mat: Enum.Material,
+	shape: Enum.PartType?,
+	transparency: number?,
+	isFruit: boolean?
+): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = mat
+	if shape then p.Shape = shape end
+	if transparency then
+		p.Transparency = transparency
+		p:SetAttribute("BaseTransparency", transparency)
+	end
+	if isFruit then p:SetAttribute("IsFruit", true) end
+	p.CanCollide = false
+	p.Anchored = true
+	p.Parent = parent
+	return p
+end
+
+local function addCropWedge(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cf: CFrame,
+	color: Color3,
+	mat: Enum.Material,
+	transparency: number?,
+	isFruit: boolean?
+): WedgePart
+	local w = Instance.new("WedgePart")
+	w.Name = name
+	w.Size = size
+	w.CFrame = cf
+	w.Color = color
+	w.Material = mat
+	if transparency then
+		w.Transparency = transparency
+		w:SetAttribute("BaseTransparency", transparency)
+	end
+	if isFruit then w:SetAttribute("IsFruit", true) end
+	w.CanCollide = false
+	w.Anchored = true
+	w.Parent = parent
+	return w
+end
+
+local function addOrganicCropPart(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cf: CFrame,
+	color: Color3,
+	mat: Enum.Material,
+	meshType: Enum.MeshType,
+	transparency: number?,
+	isFruit: boolean?
+): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = mat
+	if transparency then
+		p.Transparency = transparency
+		p:SetAttribute("BaseTransparency", transparency)
+	end
+	if isFruit then p:SetAttribute("IsFruit", true) end
+	p.CanCollide = false
+	p.Anchored = true
+	local m = Instance.new("SpecialMesh")
+	m.MeshType = meshType
+	m.Parent = p
+	p.Parent = parent
+	return p
+end
+
+local function addCrystalSpireParts(
+	parent: Instance,
+	name: string,
+	cf: CFrame,
+	width: number,
+	height: number,
+	color: Color3,
+	mat: Enum.Material,
+	transparency: number?,
+	isFruit: boolean?
+): Part
+	local shaftH = height * 0.65
+	local tipH = height * 0.40
+	local shaft = addCropPart(parent, name, Vector3.new(shaftH, width, width),
+		cf * CFrame.new(0, shaftH * 0.5, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		color, mat, Enum.PartType.Cylinder, transparency, isFruit)
+	for q = 0, 3 do
+		local yaw = q * (math.pi * 0.5)
+		local cw = Instance.new("CornerWedgePart")
+		cw.Name = name .. "_Tip" .. tostring(q)
+		cw.Size = Vector3.new(width * 0.54, tipH, width * 0.54)
+		cw.CFrame = cf * (CFrame.Angles(0, yaw, 0) * CFrame.new(width * 0.25, shaftH + tipH * 0.45, width * 0.25)) * CFrame.Angles(0, yaw, 0)
+		cw.Color = color
+		cw.Material = Enum.Material.Neon
+		if transparency then
+			cw.Transparency = transparency
+			cw:SetAttribute("BaseTransparency", transparency)
+		end
+		if isFruit then cw:SetAttribute("IsFruit", true) end
+		cw.CanCollide = false
+		cw.Anchored = true
+		cw.Parent = parent
+	end
+	return shaft
+end
+
+local function cropFamily(cropName: string): string
+	if cropName == "RainbowRose" or cropName == "Firebloom" or cropName == "Icepetal"
+		or cropName == "Cosmosflower" or cropName == "Sunfire" or cropName == "Moonglow" then
+		return "blossom"
+	elseif cropName == "Glowmelon" or cropName == "Honeydew" or cropName == "Stardustmelon" then
+		return "melon"
+	elseif cropName == "Starfruit" then
+		return "starfruit"
+	elseif cropName == "Crystalvine" or cropName == "Shadowroot" or cropName == "Goldsnap" then
+		return "crystal"
+	elseif cropName == "Galaxygrape" then
+		return "grape"
+	elseif cropName == "Dragonpeach" or cropName == "Mintleaf" then
+		return "botanical"
+	end
+	return "berry"
+end
+
 local function buildCropModel(cropName: string, mutation: string, stage: number): Model
 	local crop = GameConfig.Crops[cropName]
 	local model = Instance.new("Model")
 	model.Name = "CropVisual"
+	model.WorldPivot = CFrame.new(0, 0, 0)
 
-	local stemHeight = if stage == 1 then 0.8 elseif stage == 2 then 1.5 else 2.2
-	local fruitSize = if stage == 1 then 0.65 elseif stage == 2 then 1.15 else 2.1
-	-- Realistic stem color
-	local stemColor = Color3.fromRGB(60, 120, 50)
+	local stemHeight = if stage == 1 then 0.85 elseif stage == 2 then 1.65 else 2.45
+	local fruitSize = if stage == 1 then 0.68 elseif stage == 2 then 1.2 else 2.05
+	local stemColor = Color3.fromRGB(68, 124, 54)
+	local leafCol = Color3.fromRGB(54, 158, 78)
+	local leafDarkCol = Color3.fromRGB(38, 114, 58)
+	local baseCol = if mutation == "Normal" then (if crop then crop.color else Color3.new(1, 1, 1)) else mutationColor(mutation)
+	local fruitMat = if mutation == "Normal" then Enum.Material.SmoothPlastic else Enum.Material.Glass
+	local family = cropFamily(cropName)
 
-	-- Thick stem
-	local stem = Instance.new("Part")
-	stem.Name = "Stem"
-	stem.Size = Vector3.new(0.35, stemHeight, 0.35)
-	stem.Position = Vector3.new(0, stemHeight / 2, 0)
-	stem.Material = Enum.Material.SmoothPlastic
-	stem.Color = stemColor
-	stem.CanCollide = false
-	stem.Anchored = true
-	stem.Parent = model
+	-- Mounded soil collar + tapered smooth cylindrical stalk
+	addOrganicCropPart(model, "RootCollar", Vector3.new(1.05, 0.34, 1.05),
+		CFrame.new(0, 0.12, 0), Color3.fromRGB(62, 42, 26), Enum.Material.Ground, Enum.MeshType.Sphere, nil, false)
+	addCropPart(model, "Stem", Vector3.new(stemHeight, 0.26, 0.26),
+		CFrame.new(0, stemHeight / 2, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		stemColor, Enum.Material.Wood, Enum.PartType.Cylinder, nil, false)
 
-	-- A second thinner top segment for a more natural stalk
+	-- Curved smooth botanical leaves on Stage 2+
 	if stage >= 2 then
-		local top = Instance.new("Part")
-		top.Name = "TopStem"
-		top.Size = Vector3.new(0.22, stemHeight * 0.4, 0.22)
-		top.Position = Vector3.new(0, stemHeight + stemHeight * 0.2, 0)
-		top.Material = Enum.Material.SmoothPlastic
-		top.Color = stemColor
-		top.CanCollide = false
-		top.Anchored = true
-		top.Parent = model
+		local leafAngles = if stage == 2 then { 45, 225 } else { 0, 90, 180, 270 }
+		for idx, yawDeg in ipairs(leafAngles) do
+			local ang = math.rad(yawDeg)
+			local dist = 0.54
+			addOrganicCropPart(model, "Leaf" .. tostring(idx), Vector3.new(0.48, 0.12, 0.98),
+				CFrame.new(math.cos(ang) * dist, stemHeight * (0.38 + (idx % 2) * 0.16), math.sin(ang) * dist)
+					* CFrame.Angles(0, -ang + math.rad(90), 0) * CFrame.Angles(math.rad(-22), 0, 0),
+				if idx % 2 == 0 then leafDarkCol else leafCol, Enum.Material.Grass, Enum.MeshType.Sphere, nil, false)
+		end
 	end
 
-	-- Fruit / blossom: use a more natural shape and material
-	local fruit = Instance.new("Part")
-	fruit.Name = "Fruit"
-	fruit.Shape = Enum.PartType.Cylinder
-	fruit.Size = Vector3.new(fruitSize, fruitSize * 0.9, fruitSize)
-	fruit.Position = Vector3.new(0, stemHeight + fruitSize * 0.55, 0)
-	fruit.Material = Enum.Material.SmoothPlastic
-	fruit.Color = if mutation == "Normal" then (if crop then crop.color else Color3.new(1, 1, 1)) else mutationColor(mutation)
-	fruit.CanCollide = false
-	fruit.Anchored = true
-	fruit.Parent = model
+	local crownY = stemHeight + 0.18
+	local primaryFruit: BasePart
 
-	-- Realistic leaves: multiple angled leaves at different heights
-	if stage >= 2 then
-		local leafPositions = {
-			{ x = -0.6, y = 0.5, z = 0, rot = -40 },
-			{ x = 0.6, y = 0.5, z = 0, rot = 40 },
-			{ x = 0, y = 0.75, z = -0.55, rot = 25 },
-			{ x = 0, y = 0.75, z = 0.55, rot = -25 },
+	if family == "blossom" then
+		-- Layered smooth curved botanical rose petals + sepal cup + golden stamen core
+		addOrganicCropPart(model, "CalyxCup", Vector3.new(fruitSize * 0.72, 0.34, fruitSize * 0.72),
+			CFrame.new(0, crownY, 0), leafDarkCol, Enum.Material.Grass, Enum.MeshType.Sphere, nil, false)
+		local pCount = if stage == 1 then 5 else 6
+		for i = 1, pCount do
+			local ang = (i - 1) * (math.pi * 2 / pCount)
+			addOrganicCropPart(model, "OuterPetal" .. tostring(i),
+				Vector3.new(fruitSize * 0.56, fruitSize * 0.62, fruitSize * 0.14),
+				CFrame.new(math.cos(ang) * fruitSize * 0.36, crownY + fruitSize * 0.24, math.sin(ang) * fruitSize * 0.36)
+					* CFrame.Angles(0, -ang + math.rad(90), 0) * CFrame.Angles(math.rad(-48), 0, 0),
+				baseCol, fruitMat, Enum.MeshType.Sphere, nil, true)
+		end
+		if stage >= 2 then
+			for i = 1, 5 do
+				local ang = (i - 0.5) * (math.pi * 2 / 5)
+				addOrganicCropPart(model, "InnerPetal" .. tostring(i),
+					Vector3.new(fruitSize * 0.38, fruitSize * 0.52, fruitSize * 0.12),
+					CFrame.new(math.cos(ang) * fruitSize * 0.20, crownY + fruitSize * 0.34, math.sin(ang) * fruitSize * 0.20)
+						* CFrame.Angles(0, -ang + math.rad(90), 0) * CFrame.Angles(math.rad(-22), 0, 0),
+					baseCol, Enum.Material.Neon, Enum.MeshType.Sphere, 0.14, true)
+			end
+		end
+		primaryFruit = addOrganicCropPart(model, "Fruit", Vector3.new(fruitSize * 0.38, fruitSize * 0.38, fruitSize * 0.38),
+			CFrame.new(0, crownY + fruitSize * 0.30, 0), Color3.fromRGB(255, 232, 118), Enum.Material.Neon, Enum.MeshType.Sphere, nil, true)
+	elseif family == "melon" then
+		-- Ribbed oblong melon gourd + curled green tendril
+		local gourdY = if stage >= 3 then 0.95 else crownY * 0.72
+		local rCol = Color3.new(baseCol.R * 0.65, baseCol.G * 0.65, baseCol.B * 0.65)
+		primaryFruit = addOrganicCropPart(model, "Fruit", Vector3.new(fruitSize * 1.0, fruitSize * 0.90, fruitSize * 1.0),
+			CFrame.new(0, gourdY, 0), baseCol, fruitMat, Enum.MeshType.Sphere, nil, true)
+		for r = 1, 3 do
+			addOrganicCropPart(model, "MelonRib" .. tostring(r), Vector3.new(fruitSize * 1.06, fruitSize * 0.86, fruitSize * 0.36),
+				CFrame.new(0, gourdY, 0) * CFrame.Angles(0, (r - 1) * math.rad(60), 0),
+				rCol, Enum.Material.SmoothPlastic, Enum.MeshType.Sphere, nil, true)
+		end
+		addOrganicCropPart(model, "TendrilCurl", Vector3.new(0.18, 0.52, 0.45),
+			CFrame.new(0.2, gourdY + fruitSize * 0.48, 0) * CFrame.Angles(0, 0, math.rad(-22)),
+			leafCol, Enum.Material.Grass, Enum.MeshType.Sphere, nil, false)
+	elseif family == "starfruit" then
+		-- Smooth 5-lobed golden Starfruit
+		local starY = crownY + fruitSize * 0.42
+		primaryFruit = addOrganicCropPart(model, "Fruit", Vector3.new(fruitSize * 0.56, fruitSize * 0.82, fruitSize * 0.56),
+			CFrame.new(0, starY, 0), baseCol, Enum.Material.Neon, Enum.MeshType.Sphere, 0.08, true)
+		for p = 1, 5 do
+			local ang = (p - 1) * (math.pi * 2 / 5)
+			addCropWedge(model, "StarArm" .. tostring(p),
+				Vector3.new(fruitSize * 0.24, fruitSize * 0.72, fruitSize * 0.36),
+				CFrame.new(math.cos(ang) * fruitSize * 0.28, starY, math.sin(ang) * fruitSize * 0.28)
+					* CFrame.Angles(0, -ang + math.rad(90), 0) * CFrame.Angles(math.rad(-75), 0, 0),
+				baseCol, Enum.Material.Glass, 0.08, true)
+		end
+	elseif family == "crystal" then
+		-- Faceted 4-sided crystal spires sprouting asymmetrically from basalt cradle
+		local spireCount = if stage == 1 then 3 elseif stage == 2 then 5 else 7
+		primaryFruit = addCrystalSpireParts(model, "Fruit",
+			CFrame.new(0, crownY * 0.45, 0), fruitSize * 0.42, fruitSize * 1.45,
+			baseCol, Enum.Material.Glass, 0.08, true)
+		for sIdx = 2, spireCount do
+			local ang = (sIdx - 2) * (math.pi * 2 / math.max(1, spireCount - 1))
+			local h = fruitSize * (0.78 + (sIdx % 2) * 0.32)
+			addCrystalSpireParts(model, "CrystalShard" .. tostring(sIdx),
+				CFrame.new(math.cos(ang) * fruitSize * 0.34, crownY * 0.45, math.sin(ang) * fruitSize * 0.34)
+					* CFrame.Angles(math.sin(ang) * 0.38, -ang, -math.cos(ang) * 0.38),
+				fruitSize * 0.26, h, baseCol, Enum.Material.Glass, 0.10, true)
+		end
+	elseif family == "grape" then
+		-- Miniature oak pergola trellis with cascading crystal-orb grape truss
+		addCropPart(model, "TrellisPostL", Vector3.new(0.18, stemHeight + 1.2, 0.18),
+			CFrame.new(-0.85, (stemHeight + 1.2) / 2, 0), Color3.fromRGB(96, 62, 34), Enum.Material.Wood, nil, nil, false)
+		addCropPart(model, "TrellisPostR", Vector3.new(0.18, stemHeight + 1.2, 0.18),
+			CFrame.new(0.85, (stemHeight + 1.2) / 2, 0), Color3.fromRGB(96, 62, 34), Enum.Material.Wood, nil, nil, false)
+		addCropPart(model, "TrellisCross", Vector3.new(2.0, 0.2, 0.22),
+			CFrame.new(0, stemHeight + 1.15, 0), Color3.fromRGB(96, 62, 34), Enum.Material.Wood, nil, nil, false)
+		local trussCenterY = stemHeight + 0.45
+		primaryFruit = addOrganicCropPart(model, "Fruit", Vector3.new(0.56, 0.56, 0.56),
+			CFrame.new(0, trussCenterY + 0.35, 0.28), baseCol, fruitMat, Enum.MeshType.Sphere, nil, true)
+		local grapeOffsets = {
+			Vector3.new(-0.34, 0.36, 0.28), Vector3.new(0.34, 0.36, 0.28),
+			Vector3.new(-0.22, 0.02, 0.34), Vector3.new(0.22, 0.02, 0.34), Vector3.new(0, 0.04, 0.16),
+			Vector3.new(-0.14, -0.32, 0.28), Vector3.new(0.14, -0.32, 0.28),
+			Vector3.new(0, -0.62, 0.28),
 		}
-		local count = if stage == 2 then 2 else 4
-		for index = 1, count do
-			local lp = leafPositions[index]
-			local leaf = Instance.new("Part")
-			leaf.Name = "Leaf" .. tostring(index)
-			leaf.Shape = Enum.PartType.Cylinder
-			leaf.Size = Vector3.new(0.9, 0.18, 0.45)
-			leaf.CFrame = CFrame.new(lp.x, stemHeight * lp.y, lp.z)
-				* CFrame.Angles(0, math.rad(lp.rot), 0)
-			leaf.Material = Enum.Material.SmoothPlastic
-			leaf.Color = Color3.fromRGB(50, 165, 80)
-			leaf.CanCollide = false
-			leaf.Anchored = true
-			leaf.Parent = model
+		for gIdx, goff in ipairs(grapeOffsets) do
+			if stage >= 2 or gIdx <= 3 then
+				addOrganicCropPart(model, "GrapeOrb" .. tostring(gIdx), Vector3.new(0.44, 0.44, 0.44),
+					CFrame.new(Vector3.new(0, trussCenterY, 0) + goff * (fruitSize / 1.7)),
+					baseCol, if gIdx % 3 == 0 then Enum.Material.Neon else fruitMat, Enum.MeshType.Sphere, nil, true)
+			end
+		end
+	elseif family == "botanical" then
+		-- Horned Dragonpeach / Layered Herbal Rosette Whorl
+		primaryFruit = addOrganicCropPart(model, "Fruit", Vector3.new(fruitSize * 0.88, fruitSize * 0.96, fruitSize * 0.88),
+			CFrame.new(0, crownY + fruitSize * 0.42, 0), baseCol, fruitMat, Enum.MeshType.Sphere, nil, true)
+		for b = 1, 5 do
+			local ang = (b - 1) * (math.pi * 2 / 5)
+			addOrganicCropPart(model, "Bract" .. tostring(b), Vector3.new(0.28, fruitSize * 0.68, 0.14),
+				CFrame.new(math.cos(ang) * fruitSize * 0.42, crownY + fruitSize * 0.48, math.sin(ang) * fruitSize * 0.42)
+					* CFrame.Angles(0, -ang + math.rad(90), 0) * CFrame.Angles(math.rad(-25), 0, 0),
+				leafCol, Enum.Material.Grass, Enum.MeshType.Sphere, nil, false)
+		end
+	else
+		-- Branched Berry Bush Cluster
+		local bCount = if stage == 1 then 3 elseif stage == 2 then 5 else 7
+		primaryFruit = addOrganicCropPart(model, "Fruit", Vector3.new(fruitSize * 0.50, fruitSize * 0.50, fruitSize * 0.50),
+			CFrame.new(0, crownY + 0.35, 0), baseCol, fruitMat, Enum.MeshType.Sphere, nil, true)
+		for bIdx = 2, bCount do
+			local ang = (bIdx - 2) * (math.pi * 2 / math.max(1, bCount - 1))
+			local rad = fruitSize * 0.38
+			addOrganicCropPart(model, "Berry" .. tostring(bIdx), Vector3.new(fruitSize * 0.40, fruitSize * 0.40, fruitSize * 0.40),
+				CFrame.new(math.cos(ang) * rad, crownY + 0.18 + (bIdx % 2) * 0.24, math.sin(ang) * rad),
+				baseCol, fruitMat, Enum.MeshType.Sphere, nil, true)
 		end
 	end
 
@@ -135,7 +358,24 @@ local function buildCropModel(cropName: string, mutation: string, stage: number)
 		local sparkles = Instance.new("Sparkles")
 		sparkles.Name = "RipeSparkles"
 		sparkles.SparkleColor = Color3.fromRGB(255, 245, 180)
-		sparkles.Parent = fruit
+		sparkles.Parent = primaryFruit
+
+		local pollen = Instance.new("ParticleEmitter")
+		pollen.Name = "RipePollen"
+		pollen.Color = ColorSequence.new(baseCol, Color3.fromRGB(255, 245, 178))
+		pollen.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.16), NumberSequenceKeypoint.new(1, 0) })
+		pollen.Rate = 6
+		pollen.Lifetime = NumberRange.new(0.8, 1.4)
+		pollen.Speed = NumberRange.new(0.6, 1.5)
+		pollen.LightEmission = 0.85
+		pollen.Parent = primaryFruit
+
+		local light = Instance.new("PointLight")
+		light.Color = baseCol
+		light.Brightness = 0.9
+		light.Range = 10
+		light.Shadows = false
+		light.Parent = primaryFruit
 	end
 
 	return model
@@ -145,32 +385,39 @@ local function buildRing(plot: Part): (BillboardGui, Frame, TextLabel)
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "ProgressRing"
 	billboard.MaxDistance = 50
-	billboard.Size = UDim2.fromOffset(140, 36)
+	billboard.Size = UDim2.fromOffset(146, 34)
 	billboard.StudsOffsetWorldSpace = Vector3.new(0, 7, 0)
 
 	local frame = Instance.new("Frame")
 	frame.Size = UDim2.fromScale(1, 1)
-	frame.BackgroundColor3 = Color3.fromRGB(40, 35, 55)
-	frame.BackgroundTransparency = 0.25
+	frame.BackgroundColor3 = Color3.fromRGB(18, 28, 23)
+	frame.BackgroundTransparency = 0.12
 	frame.Parent = billboard
 
 	local corner = Instance.new("UICorner", frame)
-	corner.CornerRadius = UDim.new(0, 14)
+	corner.CornerRadius = UDim.new(0, 10)
 
 	local stroke = Instance.new("UIStroke", frame)
-	stroke.Color = Color3.fromRGB(255, 255, 255)
-	stroke.Thickness = 2
-	stroke.Transparency = 0.4
+	stroke.Color = Color3.fromRGB(214, 168, 78)
+	stroke.Thickness = 1.5
+	stroke.Transparency = 0.25
 
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
 	fill.AnchorPoint = Vector2.new(0, 0)
 	fill.Size = UDim2.fromScale(0, 1)
-	fill.BackgroundColor3 = Color3.fromRGB(255, 215, 90)
+	fill.BackgroundColor3 = Color3.fromRGB(54, 178, 108)
 	fill.Parent = frame
 
 	local fillCorner = Instance.new("UICorner", fill)
 	fillCorner.CornerRadius = UDim.new(0, 10)
+
+	local fillGrad = Instance.new("UIGradient", fill)
+	fillGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(215, 215, 215)),
+	})
+	fillGrad.Rotation = 90
 
 	local label = Instance.new("TextLabel")
 	label.Name = "Percent"
@@ -178,20 +425,30 @@ local function buildRing(plot: Part): (BillboardGui, Frame, TextLabel)
 	label.TextScaled = true
 	label.Size = UDim2.fromScale(1, 1)
 	label.Font = Enum.Font.GothamBold
-	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextColor3 = Color3.fromRGB(250, 248, 243)
 	label.BackgroundTransparency = 1
+	label.ZIndex = 2
 	label.Parent = frame
+	local pad = Instance.new("UIPadding", label)
+	pad.PaddingLeft = UDim.new(0, 8)
+	pad.PaddingRight = UDim.new(0, 8)
 
 	billboard.Parent = plot
 	return billboard, fill, label
 end
 
-local function setFill(state: { fill: Frame?, percent: TextLabel? }, growth: number)
+local function setFill(state: { fill: Frame?, percent: TextLabel? }, growth: number, watered: boolean)
 	if state.fill then
-		state.fill.Size = UDim2.fromScale(growth, 1)
+		state.fill.Size = UDim2.fromScale(math.clamp(growth, 0, 1), 1)
 	end
 	if state.percent then
-		state.percent.Text = math.floor(growth * 100) .. "%"
+		if growth >= 1 then
+			state.percent.Text = "✓ READY · TAP"
+		elseif watered then
+			state.percent.Text = "💧 " .. math.floor(growth * 100) .. "%"
+		else
+			state.percent.Text = math.floor(growth * 100) .. "%"
+		end
 	end
 end
 
@@ -300,19 +557,26 @@ local function updateVisual(plot: Part, cropName: string?, growth: number, water
 		plotVisuals[plot] = state
 	end
 
+	local plotLabel = plot:FindFirstChild("PlotLabel")
 	if not cropName then
 		if state.crop then
 			state.crop:Destroy()
 			state.crop = nil
 		end
 		if state.ring then state.ring.Enabled = false end
+		if plotLabel and plotLabel:IsA("BillboardGui") then
+			plotLabel.Enabled = true
+		end
 		state.lastStage = nil
 		state.lastMutation = nil
 		state.wasWatered = false
-		setFill(state, 0)
+		setFill(state, 0, false)
 		return
 	end
 
+	if plotLabel and plotLabel:IsA("BillboardGui") then
+		plotLabel.Enabled = false
+	end
 	if state.ring then state.ring.Enabled = true end
 	if watered and not state.wasWatered then
 		spawnWaterSplash(plot)
@@ -360,15 +624,36 @@ local function updateVisual(plot: Part, cropName: string?, growth: number, water
 	end
 
 	cropModel = state.crop
-	if state.lastMutation ~= mutation and cropModel then
-		local fruit = cropModel:FindFirstChild("Fruit")
-		if fruit and fruit:IsA("Part") then
-			local crop = GameConfig.Crops[cropName]
-			fruit.Color = if mutation == "Normal"
-				then (if crop then crop.color else Color3.new(1, 1, 1))
-				else mutationColor(mutation)
+	if cropModel then
+		local cropCfg = GameConfig.Crops[cropName]
+		local fruitColor = if mutation == "Normal"
+			then (if cropCfg then cropCfg.color else Color3.new(1, 1, 1))
+			else mutationColor(mutation)
+		local showFruit = growth >= 0.25
+		local mutationChanged = state.lastMutation ~= mutation
+		for _, desc in ipairs(cropModel:GetDescendants()) do
+			if desc:GetAttribute("IsFruit") == true and desc:IsA("BasePart") then
+				desc.Transparency = if not showFruit
+					then 1
+					elseif desc:GetAttribute("BaseTransparency") ~= nil then (desc:GetAttribute("BaseTransparency") :: number)
+					else 0
+				if mutationChanged then
+					desc.Color = fruitColor
+					if mutation == "Galaxy" or mutation == "Golden" then
+						desc.Material = Enum.Material.Neon
+					end
+				end
+			elseif mutationChanged and (desc:IsA("PointLight") or desc:IsA("Sparkles")) then
+				if desc:IsA("PointLight") then
+					desc.Color = fruitColor
+				elseif desc:IsA("Sparkles") then
+					desc.SparkleColor = fruitColor
+				end
+			end
 		end
-		state.lastMutation = mutation
+		if mutationChanged then
+			state.lastMutation = mutation
+		end
 	end
 
 	local scaleValue = cropModel and cropModel:FindFirstChild("ScaleFactor")
@@ -379,17 +664,17 @@ local function updateVisual(plot: Part, cropName: string?, growth: number, water
 			{ Value = targetScale }
 		):Play()
 	end
-	local fruit = cropModel:FindFirstChild("Fruit")
-	if fruit and fruit:IsA("Part") then
-		fruit.Transparency = growth < 0.3 and 1 or 0
-	end
 
 	if state.fill then
-		state.fill.BackgroundColor3 = if watered
-			then Color3.fromRGB(120, 200, 255)
-			else Color3.fromRGB(255, 220, 80)
+		if growth >= 1 then
+			state.fill.BackgroundColor3 = Color3.fromRGB(214, 168, 78)
+		elseif watered then
+			state.fill.BackgroundColor3 = Color3.fromRGB(78, 174, 232)
+		else
+			state.fill.BackgroundColor3 = Color3.fromRGB(54, 178, 108)
+		end
 	end
-	setFill(state, growth)
+	setFill(state, growth, watered)
 end
 
 local function isLocalPlayer(sender: Player?): boolean
@@ -454,6 +739,10 @@ local function bindActionSound(remoteName: string, soundName: string, popupText:
 end
 
 local function pickSeed(): string?
+	local selected = player:GetAttribute("SelectedSeed")
+	if type(selected) == "string" and (seedInventory[selected] or 0) > 0 then
+		return selected
+	end
 	for _, name in ipairs(GameConfig.CropList) do
 		if (seedInventory[name] or 0) > 0 then
 			return name
@@ -469,8 +758,41 @@ local function plotFromHit(instance: Instance?): Part?
 	end
 	local candidate = instance
 	while candidate and candidate ~= folder do
-		if candidate:IsA("BasePart") and candidate.Name:match("^Plot%d+$") and candidate.Parent == folder then
+		if candidate:IsA("BasePart")
+			and (candidate:GetAttribute("IsGardenPlot") == true or candidate.Name:match("^Plot"))
+			and candidate.Parent == folder
+		then
 			return candidate :: Part
+		end
+		candidate = candidate.Parent
+	end
+	return nil
+end
+
+local function oreNodeFromHit(instance: Instance?): Model?
+	local folder = Workspace:FindFirstChild("MiningQuarry")
+	if not folder or not instance then
+		return nil
+	end
+	local candidate: Instance? = instance
+	while candidate and candidate ~= folder do
+		if candidate:IsA("Model") and candidate:GetAttribute("IsOreNode") == true and candidate.Parent == folder then
+			return candidate
+		end
+		candidate = candidate.Parent
+	end
+	return nil
+end
+
+local function bossFromHit(instance: Instance?): Model?
+	local folder = Workspace:FindFirstChild("BossArena")
+	if not folder or not instance then
+		return nil
+	end
+	local candidate: Instance? = instance
+	while candidate and candidate ~= folder do
+		if candidate:IsA("Model") and candidate:GetAttribute("IsBoss") == true and candidate.Parent == folder then
+			return candidate
 		end
 		candidate = candidate.Parent
 	end
@@ -542,6 +864,35 @@ local function onInputBegan(input: InputObject, processed: boolean)
 		local plot = plotFromHit(result.Instance)
 		if plot then
 			onPlotClick(plot)
+			return
+		end
+		local oreNode = oreNodeFromHit(result.Instance)
+		if oreNode and oreNode:GetAttribute("Active") == true then
+			local now = os.clock()
+			if (actionCooldown["mine_" .. oreNode.Name] or 0) <= now then
+				actionCooldown["mine_" .. oreNode.Name] = now + 0.32
+				local remote = ClientRemotes.Get("MineOre")
+				if remote and remote:IsA("RemoteEvent") then
+					(remote :: RemoteEvent):FireServer(oreNode.Name)
+				end
+				ClientAudio.Play("harvest")
+				FloatingPopup.SpawnText(result.Position + Vector3.new(0, 2.5, 0), "⛏ Hit!", Color3.fromRGB(140, 232, 255))
+			end
+			return
+		end
+		local bossModel = bossFromHit(result.Instance)
+		if bossModel then
+			local now = os.clock()
+			if (actionCooldown["boss_atk"] or 0) <= now then
+				actionCooldown["boss_atk"] = now + 0.35
+				local remote = ClientRemotes.Get("AttackBoss")
+				if remote and remote:IsA("RemoteEvent") then
+					(remote :: RemoteEvent):FireServer()
+				end
+				ClientAudio.Play("combo")
+				FloatingPopup.SpawnText(result.Position + Vector3.new(0, 3, 0), "⚔ Slash!", Color3.fromRGB(255, 198, 92))
+			end
+			return
 		end
 	end
 end

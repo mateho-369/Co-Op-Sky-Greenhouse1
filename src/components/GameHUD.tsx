@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CART_CAPACITY,
   CONSUMABLES,
@@ -62,12 +62,24 @@ interface GameHUDProps {
   onCancelTrade: () => void;
 }
 
-const TIER_ACCENT: Record<string, string> = {
-  Common: '#5cb874',
-  Uncommon: '#3f95d8',
-  Rare: '#9b59b6',
-  Epic: '#e67e22',
-  Legendary: '#d49b1a',
+const TIER_BADGE: Record<string, { bg: string; fg: string }> = {
+  Common: { bg: '#e6f3ea', fg: '#1d6342' },
+  Uncommon: { bg: '#e4f0fa', fg: '#235a87' },
+  Rare: { bg: '#f1e8f8', fg: '#68368f' },
+  Epic: { bg: '#faeee2', fg: '#9c4e18' },
+  Legendary: { bg: '#f8f0d8', fg: '#855c12' },
+};
+
+const PANEL_STYLE: React.CSSProperties = {
+  backgroundColor: 'rgba(250, 248, 243, 0.95)',
+  border: '1px solid rgba(24, 36, 29, 0.14)',
+  boxShadow: '0 10px 28px rgba(17, 29, 23, 0.12)',
+};
+
+const MODAL_STYLE: React.CSSProperties = {
+  backgroundColor: '#faf8f3',
+  border: '1px solid rgba(24, 36, 29, 0.16)',
+  boxShadow: '0 24px 60px rgba(15, 25, 20, 0.28)',
 };
 
 function formatTime(sec: number): string {
@@ -112,6 +124,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onCancelTrade,
 }) => {
   const [tradeInput, setTradeInput] = useState<string>('50');
+  const [hudHidden, setHudHidden] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'KeyH' && !activeModal && phase === 'playing') {
+        setHudHidden((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeModal, phase]);
 
   const crateCount = getCrateCount(state.crates);
   const rawCrateCount = Object.entries(state.crates).reduce(
@@ -146,7 +169,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             : `[E] Buy Seeds for Plot ${plot.id}`;
         }
         if (plot.growth >= 1) {
-          const mut = plot.mutation !== 'Normal' ? ` [${plot.mutation}]` : '';
+          const mut = plot.mutation !== 'Normal' ? ` · ${plot.mutation}` : '';
           return `[E] Harvest ${plot.crop}${mut} (Plot ${plot.id})`;
         }
         return `[E] Water ${plot.crop} (${Math.round(plot.growth * 100)}%)`;
@@ -158,92 +181,102 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       case 'juicer':
         return rawCrateCount > 0
           ? `[E] Open Sky Juicer (${rawCrateCount} raw crate${rawCrateCount > 1 ? 's' : ''})`
-          : '[E] Sky Juicer (Need Crop Crate)';
+          : '[E] Sky Juicer (Harvest Crops First)';
       case 'cart':
         if (state.cartDelivering) return 'Cart Driving Across Rainbow Bridge...';
         return state.cartItems.length > 0
           ? `[E] Drive Cart to Cloud Market (${state.cartItems.length}/${CART_CAPACITY})`
           : '[E] Load Crates into Delivery Cart';
       case 'worldStore':
-        return '[E] Open World Store (Weather · Pets · Land)';
+        return '[E] Open World Store';
       case 'trade':
-        return '[E] Trade Coins with Maya';
+        return '[E] Trade with Maya';
     }
   }, [nearbyTarget, state.plots, state.cartDelivering, state.cartItems.length, selectedSeedCount, state.selectedSeed, rawCrateCount]);
 
+  if (hudHidden && phase === 'playing' && !activeModal) {
+    return (
+      <div className="fixed top-4 right-4 z-20 pointer-events-auto select-none">
+        <button
+          type="button"
+          onClick={() => setHudHidden(false)}
+          className="cursor-pointer rounded-xl px-3.5 py-2 text-xs font-semibold text-[#18241d] transition-colors hover:bg-white"
+          style={PANEL_STYLE}
+        >
+          Show HUD [H]
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-3 sm:p-4 select-none">
-      {/* ── Top Telemetry Bar ── */}
+    <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-3.5 sm:p-4 select-none">
+      {/* ── Top Bar ── */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div
-          className="pointer-events-auto flex flex-wrap items-center gap-4 rounded-xl px-4 py-2.5 shadow-lg"
-          style={{
-            backgroundColor: 'rgba(255, 248, 231, 0.95)',
-            border: '2px solid #8b5a2b',
-          }}
+          className="pointer-events-auto flex flex-wrap items-center gap-4 rounded-xl px-4 py-2.5"
+          style={PANEL_STYLE}
         >
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#8b5a2b]">Coins</div>
-            <div className="font-mono-num text-xl font-bold text-[#4a2e16]" data-testid="hud-coins">
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-[#68776e]">Coins</div>
+            <div className="font-mono-num text-lg font-bold text-[#18241d]" data-testid="hud-coins">
               {state.coins.toLocaleString()}
             </div>
           </div>
-          <div className="h-7 w-px bg-[#d8c3a5]" />
+          <div className="h-7 w-px bg-[#18241d]/10" />
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#3b7fc4]">Gems</div>
-            <div className="font-mono-num text-xl font-bold text-[#2c5e94]" data-testid="hud-gems">
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-[#2b6396]">Gems</div>
+            <div className="font-mono-num text-lg font-bold text-[#1e4a73]" data-testid="hud-gems">
               {state.gems.toLocaleString()}
             </div>
           </div>
-          <div className="h-7 w-px bg-[#d8c3a5]" />
+          <div className="h-7 w-px bg-[#18241d]/10" />
           <button
             type="button"
             onClick={onCycleSeed}
-            className="cursor-pointer text-left rounded-lg px-2 py-0.5 transition-colors hover:bg-[#f5e7cb]"
+            className="cursor-pointer text-left rounded-lg px-2 py-0.5 transition-colors hover:bg-[#1d6342]/8"
             title="Click to cycle owned seeds or open Seed Shop"
           >
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#37884e]">Active Seed</div>
-            <div className="text-sm font-bold text-[#2b5839]">
-              {state.selectedSeed} <span className="font-mono-num">×{selectedSeedCount}</span>
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-[#1d6342]">Active Seed</div>
+            <div className="text-sm font-semibold text-[#18241d]">
+              {state.selectedSeed} <span className="font-mono-num text-[#1d6342]">×{selectedSeedCount}</span>
             </div>
           </button>
-          <div className="h-7 w-px bg-[#d8c3a5]" />
+          <div className="h-7 w-px bg-[#18241d]/10" />
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#8b5a2b]">Crates / Cart</div>
-            <div className="font-mono-num text-sm font-bold text-[#4a2e16]">
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-[#68776e]">Storage / Cart</div>
+            <div className="font-mono-num text-sm font-semibold text-[#18241d]">
               {crateCount} stored · {state.cartItems.length}/{CART_CAPACITY} cart
             </div>
           </div>
-          <div className="h-7 w-px bg-[#d8c3a5]" />
+          <div className="h-7 w-px bg-[#18241d]/10" />
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#8e44ad]">Rebirths</div>
-            <div className="font-mono-num text-sm font-bold text-[#5b2c6f]" data-testid="hud-rebirths">
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-[#6e4691]">Ascension</div>
+            <div className="font-mono-num text-sm font-semibold text-[#4f2d6e]" data-testid="hud-rebirths">
               #{state.rebirths} (×{(1 + state.rebirths * REBIRTH_MULTIPLIER_PER_LEVEL).toFixed(2)})
             </div>
           </div>
         </div>
 
-        {/* Center Status / Weather / Combo */}
+        {/* Center Status / Weather / Event Toast */}
         <div className="flex flex-col items-center gap-2">
           <div
-            className="pointer-events-auto flex items-center gap-3 rounded-xl px-4 py-2 shadow-lg"
-            style={{
-              backgroundColor: 'rgba(255, 248, 231, 0.95)',
-              border: '2px solid #8b5a2b',
-            }}
+            className="pointer-events-auto flex items-center gap-2.5 rounded-xl px-4 py-2"
+            style={PANEL_STYLE}
           >
-            <span className="text-xs font-bold uppercase tracking-wider text-[#6e4b2a]">
+            <span className="inline-block h-2 w-2 rounded-full bg-[#1d6342]" />
+            <span className="text-xs font-semibold tracking-wide text-[#2d3c33]">
               {state.weatherType === 'None'
-                ? 'Clear Skies'
+                ? 'Clear Conservatory Skies'
                 : `${state.weatherType} · ${formatTime(state.weatherRemaining)}`}
             </span>
             {state.comboMultiplier > 1 && (
-              <span className="font-mono-num rounded-md bg-[#ffe082] px-2 py-0.5 text-xs font-bold text-[#5e380b] border border-[#d49b1a]">
+              <span className="font-mono-num rounded-md bg-[#f6ecd2] px-2 py-0.5 text-[11px] font-bold text-[#7c5616] border border-[#d6b36b]">
                 Combo ×{state.comboMultiplier.toFixed(2)}
               </span>
             )}
             {payoutMult > 1 && (
-              <span className="font-mono-num rounded-md bg-[#d8f5e0] px-2 py-0.5 text-xs font-bold text-[#1f6a37] border border-[#4ab66a]">
+              <span className="font-mono-num rounded-md bg-[#e4f3e9] px-2 py-0.5 text-[11px] font-bold text-[#1d6342] border border-[#96cfa9]">
                 Boost ×{payoutMult.toFixed(2)}
               </span>
             )}
@@ -251,22 +284,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
           {toastVisible && state.lastEvent && (
             <div
-              className="rounded-lg px-4 py-1.5 text-xs sm:text-sm font-bold shadow-md"
+              className="rounded-xl px-4 py-1.5 text-xs font-semibold shadow-md"
               style={{
                 backgroundColor:
                   state.lastEvent.kind === 'Warning'
-                    ? '#fff0d6'
+                    ? '#fdf4e6'
                     : state.lastEvent.kind === 'Success'
-                      ? '#dff7e6'
-                      : '#e7f4ff',
-                border: `2px solid ${
+                      ? '#eaf5ee'
+                      : '#edf4fb',
+                border: `1px solid ${
                   state.lastEvent.kind === 'Warning'
-                    ? '#d9822b'
+                    ? '#d9a456'
                     : state.lastEvent.kind === 'Success'
-                      ? '#379c56'
-                      : '#3f95d8'
+                      ? '#77ba91'
+                      : '#7eb2de'
                 }`,
-                color: '#3c2512',
+                color: '#18241d',
               }}
             >
               {state.lastEvent.text}
@@ -275,27 +308,30 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
 
         {/* Right Controls */}
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setHudHidden(true)}
+            className="cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold text-[#53635a] transition-colors hover:bg-white hover:text-[#18241d]"
+            style={PANEL_STYLE}
+            title="Hide HUD (H)"
+          >
+            Hide [H]
+          </button>
           <button
             type="button"
             onClick={onToggleMute}
-            className="cursor-pointer rounded-xl px-3.5 py-2 text-xs font-bold text-[#4a2e16] shadow-md transition-colors hover:bg-[#f7ebd2]"
-            style={{
-              backgroundColor: 'rgba(255, 248, 231, 0.95)',
-              border: '2px solid #8b5a2b',
-            }}
+            className="cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold text-[#18241d] transition-colors hover:bg-white"
+            style={PANEL_STYLE}
             title="Toggle sound (M)"
           >
-            {muted ? 'Muted [M]' : 'Audio On [M]'}
+            {muted ? 'Muted [M]' : 'Audio [M]'}
           </button>
           <button
             type="button"
             onClick={onTogglePause}
-            className="cursor-pointer rounded-xl px-3.5 py-2 text-xs font-bold text-[#4a2e16] shadow-md transition-colors hover:bg-[#f7ebd2]"
-            style={{
-              backgroundColor: 'rgba(255, 248, 231, 0.95)',
-              border: '2px solid #8b5a2b',
-            }}
+            className="cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold text-[#18241d] transition-colors hover:bg-white"
+            style={PANEL_STYLE}
             title="Pause (P)"
           >
             Pause [P]
@@ -305,35 +341,29 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
       {/* ── Center Modals ── */}
       {phase === 'paused' && (
-        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
-          <div
-            className="w-full max-w-sm rounded-2xl p-6 text-center shadow-2xl"
-            style={{ backgroundColor: '#fff8e7', border: '3px solid #8b5a2b' }}
-          >
-            <h2 className="font-display text-2xl font-bold text-[#4a2e16]">Greenhouse Paused</h2>
-            <p className="mt-1 text-sm text-[#6e4b2a]">Your sky crops await your return.</p>
+        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#0f1a14]/45 p-4">
+          <div className="w-full max-w-sm rounded-2xl p-6 text-center" style={MODAL_STYLE}>
+            <h2 className="font-display text-2xl font-bold text-[#18241d]">Greenhouse Paused</h2>
+            <p className="mt-1 text-sm text-[#53635a]">Your sky sanctuary is resting safely.</p>
             <div className="mt-5 flex flex-col gap-2.5">
               <button
                 type="button"
                 onClick={onTogglePause}
-                className="cursor-pointer rounded-xl py-2.5 text-sm font-bold text-white"
-                style={{ backgroundColor: '#379c56', border: '2px solid #226638' }}
+                className="cursor-pointer rounded-xl bg-[#1d6342] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#175035]"
               >
                 Resume Playing
               </button>
               <button
                 type="button"
                 onClick={onRestart}
-                className="cursor-pointer rounded-xl py-2.5 text-sm font-bold text-[#4a2e16]"
-                style={{ backgroundColor: '#ffe8b8', border: '2px solid #c28e3a' }}
+                className="cursor-pointer rounded-xl border border-[#18241d]/15 bg-white py-2.5 text-sm font-semibold text-[#18241d] transition-colors hover:bg-[#f2efe8]"
               >
                 Restart Island
               </button>
               <button
                 type="button"
                 onClick={onReturnToTitle}
-                className="cursor-pointer rounded-xl py-2.5 text-sm font-bold text-[#6e4b2a]"
-                style={{ backgroundColor: '#f3e6d0', border: '2px solid #8b5a2b' }}
+                className="cursor-pointer rounded-xl border border-[#18241d]/15 bg-[#f3efe6] py-2.5 text-sm font-semibold text-[#53635a] transition-colors hover:bg-[#eae4d7]"
               >
                 Back to Title
               </button>
@@ -343,87 +373,92 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       )}
 
       {phase === 'playing' && activeModal === 'seedShop' && (
-        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/35 p-4">
-          <div
-            className="flex max-h-[82vh] w-full max-w-3xl flex-col rounded-2xl shadow-2xl"
-            style={{ backgroundColor: '#fff8e7', border: '3px solid #8b5a2b' }}
-          >
-            <div className="flex items-center justify-between border-b-2 border-[#d8c3a5] px-5 py-3.5">
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#0f1a14]/40 p-4">
+          <div className="flex max-h-[82vh] w-full max-w-3xl flex-col rounded-2xl" style={MODAL_STYLE}>
+            <div className="flex items-center justify-between border-b border-[#18241d]/12 px-6 py-4">
               <div>
-                <h2 className="font-display text-xl font-bold text-[#4a2e16]">Sky Seed Shop</h2>
-                <div className="text-xs font-semibold text-[#6e4b2a]">
-                  Coins: <span className="font-mono-num">{state.coins}</span> · Next restock in{' '}
-                  <span className="font-mono-num">{formatTime(state.nextRestockIn)}</span>
+                <h2 className="font-display text-xl font-bold text-[#18241d]">Sky Seed Conservatory</h2>
+                <div className="mt-0.5 text-xs font-medium text-[#53635a]">
+                  Balance: <span className="font-mono-num font-semibold text-[#18241d]">{state.coins.toLocaleString()}c</span> &nbsp;·&nbsp; Next restock in{' '}
+                  <span className="font-mono-num font-semibold text-[#18241d]">{formatTime(state.nextRestockIn)}</span>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => onOpenModal(null)}
-                className="cursor-pointer rounded-lg px-3 py-1.5 text-sm font-bold text-[#4a2e16] bg-[#f0dec0] border border-[#8b5a2b]"
+                className="cursor-pointer rounded-lg border border-[#18241d]/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#18241d] transition-colors hover:bg-[#f1ede4]"
               >
                 Close
               </button>
             </div>
 
             {ownedSeedsList.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 border-b border-[#e7d7bd] bg-[#fdf1d6] px-5 py-2.5">
-                <span className="text-xs font-bold text-[#6e4b2a]">Your Seed Bag:</span>
-                {ownedSeedsList.map(([name, count]) => (
-                  <button
-                    key={name}
-                    type="button"
-                    onClick={() => onSelectSeed(name)}
-                    className="cursor-pointer rounded-lg px-2.5 py-1 text-xs font-bold transition-colors"
-                    style={{
-                      backgroundColor: state.selectedSeed === name ? '#379c56' : '#ffffff',
-                      color: state.selectedSeed === name ? '#ffffff' : '#4a2e16',
-                      border: `1.5px solid ${state.selectedSeed === name ? '#226638' : '#8b5a2b'}`,
-                    }}
-                  >
-                    {name} ×{count}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2 border-b border-[#18241d]/10 bg-[#f3efe6] px-6 py-2.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#53635a]">Seed Satchel</span>
+                {ownedSeedsList.map(([name, count]) => {
+                  const selected = state.selectedSeed === name;
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => onSelectSeed(name)}
+                      className="cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors"
+                      style={{
+                        backgroundColor: selected ? '#1d6342' : '#ffffff',
+                        color: selected ? '#ffffff' : '#18241d',
+                        border: `1px solid ${selected ? '#1d6342' : 'rgba(24,36,29,0.16)'}`,
+                      }}
+                    >
+                      {name} ×{count}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 overflow-y-auto p-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto p-6">
               {CROPS.map((crop) => {
                 const stock = state.shopStock[crop.name] ?? 0;
                 const canAfford = state.coins >= crop.seedCost;
                 const owned = state.seedInventory[crop.name] ?? 0;
+                const tier = TIER_BADGE[crop.tier] ?? { bg: '#eceae4', fg: '#333' };
                 return (
                   <div
                     key={crop.name}
-                    className="flex items-center justify-between gap-3 rounded-xl bg-white p-3 border-2 border-[#e2cfb0]"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#18241d]/12 bg-white p-3.5"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span
-                          className="inline-block h-3 w-3 shrink-0 rounded-sm border border-black/20"
+                          className="inline-block h-3 w-3 shrink-0 rounded-full border border-black/15"
                           style={{ backgroundColor: crop.color }}
                         />
-                        <span className="font-display text-sm font-bold text-[#4a2e16] truncate">
+                        <span className="font-semibold text-sm text-[#18241d] truncate">
                           {crop.name}
                         </span>
                         <span
-                          className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white"
-                          style={{ backgroundColor: TIER_ACCENT[crop.tier] ?? '#777' }}
+                          className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                          style={{ backgroundColor: tier.bg, color: tier.fg }}
                         >
                           {crop.tier}
                         </span>
+                        {owned > 0 && (
+                          <span className="rounded bg-[#edf5ef] px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-[#1d6342]">
+                            Bag ×{owned}
+                          </span>
+                        )}
                       </div>
-                      <div className="mt-1 text-xs text-[#6e4b2a] font-mono-num">
+                      <div className="mt-1 text-[11px] text-[#53635a] font-mono-num">
                         Grow {crop.growTime}s · Sell {crop.sellValue}c · Stock {stock}
-                        {owned > 0 ? ` · Bag ${owned}` : ''}
                       </div>
                     </div>
                     <button
                       type="button"
                       disabled={stock <= 0 || !canAfford}
                       onClick={() => onBuySeed(crop.name)}
-                      className="cursor-pointer shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
+                      className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-45"
                       style={{
-                        backgroundColor: stock > 0 && canAfford ? '#379c56' : '#9c8c78',
+                        backgroundColor: stock > 0 && canAfford ? '#1d6342' : '#96a19a',
                       }}
                     >
                       {stock <= 0 ? 'Sold Out' : `Buy ${crop.seedCost}c`}
@@ -437,22 +472,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       )}
 
       {phase === 'playing' && activeModal === 'upgrades' && (
-        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/35 p-4">
-          <div
-            className="flex max-h-[82vh] w-full max-w-lg flex-col rounded-2xl shadow-2xl"
-            style={{ backgroundColor: '#fff8e7', border: '3px solid #8b5a2b' }}
-          >
-            <div className="flex items-center justify-between border-b-2 border-[#d8c3a5] px-5 py-3.5">
-              <h2 className="font-display text-xl font-bold text-[#4a2e16]">Tool Upgrades &amp; Ascension</h2>
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#0f1a14]/40 p-4">
+          <div className="flex max-h-[82vh] w-full max-w-lg flex-col rounded-2xl" style={MODAL_STYLE}>
+            <div className="flex items-center justify-between border-b border-[#18241d]/12 px-6 py-4">
+              <h2 className="font-display text-xl font-bold text-[#18241d]">Tool Upgrades &amp; Ascension</h2>
               <button
                 type="button"
                 onClick={() => onOpenModal(null)}
-                className="cursor-pointer rounded-lg px-3 py-1.5 text-sm font-bold text-[#4a2e16] bg-[#f0dec0] border border-[#8b5a2b]"
+                className="cursor-pointer rounded-lg border border-[#18241d]/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#18241d] hover:bg-[#f1ede4]"
               >
                 Close
               </button>
             </div>
-            <div className="space-y-3 overflow-y-auto p-5">
+            <div className="space-y-3 overflow-y-auto p-6">
               {(['wateringCan', 'harvestBasket'] as const).map((kind) => {
                 const tool = TOOLS[kind];
                 const level = kind === 'wateringCan' ? state.toolLevel : state.basketLevel;
@@ -462,16 +494,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 return (
                   <div
                     key={kind}
-                    className="flex items-center justify-between gap-4 rounded-xl bg-white p-4 border-2 border-[#e2cfb0]"
+                    className="flex items-center justify-between gap-4 rounded-xl border border-[#18241d]/12 bg-white p-4"
                   >
                     <div>
-                      <div className="font-display text-base font-bold text-[#4a2e16]">
-                        {tool.name} ({currentTier?.name ?? 'Starter'})
+                      <div className="text-sm font-bold text-[#18241d]">
+                        {tool.name} <span className="font-medium text-[#53635a]">({currentTier?.name ?? 'Starter'})</span>
                       </div>
-                      <div className="text-xs text-[#6e4b2a]">
+                      <div className="mt-0.5 text-xs text-[#53635a]">
                         {kind === 'wateringCan'
-                          ? 'Tier 2+ splashes neighboring plots when watering!'
-                          : 'Tier 2+ harvests adjacent mature plots together!'}
+                          ? 'Tier 2+ splashes neighboring plots when watering.'
+                          : 'Tier 2+ harvests adjacent mature plots together.'}
                       </div>
                     </div>
                     {nextTier ? (
@@ -479,13 +511,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         type="button"
                         disabled={!canAfford}
                         onClick={() => onUpgradeTool(kind)}
-                        className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
-                        style={{ backgroundColor: canAfford ? '#3f95d8' : '#9c8c78' }}
+                        className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+                        style={{ backgroundColor: canAfford ? '#234c6b' : '#96a19a' }}
                       >
                         Upgrade {nextTier.name} ({nextTier.cost}c)
                       </button>
                     ) : (
-                      <span className="rounded-lg bg-[#d8f5e0] px-3 py-1.5 text-xs font-bold text-[#1f6a37]">
+                      <span className="rounded-lg bg-[#e4f3e9] px-3 py-1.5 text-xs font-semibold text-[#1d6342]">
                         Max Tier
                       </span>
                     )}
@@ -493,20 +525,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 );
               })}
 
-              {/* Extra Garden Plots (7 & 8) */}
               {(() => {
                 const nextIdx = state.unlockedExtraPlots;
                 const hasMore = nextIdx < EXTRA_PLOT_COSTS.length;
                 const nextCost = hasMore ? EXTRA_PLOT_COSTS[nextIdx] : 0;
                 const canAfford = hasMore && state.coins >= nextCost;
                 return (
-                  <div className="flex items-center justify-between gap-4 rounded-xl bg-white p-4 border-2 border-[#e2cfb0]">
+                  <div className="flex items-center justify-between gap-4 rounded-xl border border-[#18241d]/12 bg-white p-4">
                     <div>
-                      <div className="font-display text-base font-bold text-[#4a2e16]">
-                        Extra Greenhouse Plots ({state.plots.length}/8)
+                      <div className="text-sm font-bold text-[#18241d]">
+                        Extra Greenhouse Plots <span className="font-mono-num text-[#53635a]">({state.plots.length}/8)</span>
                       </div>
-                      <div className="text-xs text-[#6e4b2a]">
-                        Add Plot {PLOT_POSITIONS.length + 1} &amp; Plot {PLOT_POSITIONS.length + 2} beside the greenhouse wings.
+                      <div className="mt-0.5 text-xs text-[#53635a]">
+                        Add Plot {PLOT_POSITIONS.length + 1} &amp; Plot {PLOT_POSITIONS.length + 2} along the conservatory wings.
                       </div>
                     </div>
                     {hasMore ? (
@@ -514,13 +545,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         type="button"
                         disabled={!canAfford}
                         onClick={onBuyExtraPlot}
-                        className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
-                        style={{ backgroundColor: canAfford ? '#379c56' : '#9c8c78' }}
+                        className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+                        style={{ backgroundColor: canAfford ? '#1d6342' : '#96a19a' }}
                       >
                         Unlock Plot {state.plots.length + 1} ({nextCost.toLocaleString()}c)
                       </button>
                     ) : (
-                      <span className="rounded-lg bg-[#d8f5e0] px-3 py-1.5 text-xs font-bold text-[#1f6a37]">
+                      <span className="rounded-lg bg-[#e4f3e9] px-3 py-1.5 text-xs font-semibold text-[#1d6342]">
                         8/8 Unlocked
                       </span>
                     )}
@@ -528,26 +559,25 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 );
               })()}
 
-              {/* Sky Ascension (Rebirth) */}
               {(() => {
                 const canRebirth = state.coins >= REBIRTH_COST;
                 const nextPct = Math.round((state.rebirths + 1) * REBIRTH_MULTIPLIER_PER_LEVEL * 100);
                 return (
-                  <div className="flex items-center justify-between gap-4 rounded-xl bg-[#faf3ff] p-4 border-2 border-[#c69ee0]">
+                  <div className="flex items-center justify-between gap-4 rounded-xl border border-[#8e63b0]/30 bg-[#f7f2fb] p-4">
                     <div>
-                      <div className="font-display text-base font-bold text-[#4a2064]">
+                      <div className="text-sm font-bold text-[#442360]">
                         Sky Ascension (Rebirth #{state.rebirths + 1})
                       </div>
-                      <div className="text-xs text-[#653882]">
-                        Spend {REBIRTH_COST.toLocaleString()}c to permanently boost all coin payouts to +{nextPct}%.
+                      <div className="mt-0.5 text-xs text-[#644185]">
+                        Invest {REBIRTH_COST.toLocaleString()}c to permanently raise all coin payouts to +{nextPct}%.
                       </div>
                     </div>
                     <button
                       type="button"
                       disabled={!canRebirth}
                       onClick={onRebirth}
-                      className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
-                      style={{ backgroundColor: canRebirth ? '#8e44ad' : '#9c8c78' }}
+                      className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+                      style={{ backgroundColor: canRebirth ? '#68368f' : '#96a19a' }}
                     >
                       Ascend ({REBIRTH_COST.toLocaleString()}c)
                     </button>
@@ -560,30 +590,27 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       )}
 
       {phase === 'playing' && activeModal === 'juicer' && (
-        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/35 p-4">
-          <div
-            className="w-full max-w-md rounded-2xl shadow-2xl"
-            style={{ backgroundColor: '#fff8e7', border: '3px solid #8b5a2b' }}
-          >
-            <div className="flex items-center justify-between border-b-2 border-[#d8c3a5] px-5 py-3.5">
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#0f1a14]/40 p-4">
+          <div className="w-full max-w-md rounded-2xl" style={MODAL_STYLE}>
+            <div className="flex items-center justify-between border-b border-[#18241d]/12 px-6 py-4">
               <div>
-                <h2 className="font-display text-xl font-bold text-[#4a2e16]">Sky Juicer</h2>
-                <div className="font-mono-num text-xs font-semibold text-[#6e4b2a]">
+                <h2 className="font-display text-xl font-bold text-[#18241d]">Sky Juicer Press</h2>
+                <div className="font-mono-num mt-0.5 text-xs font-medium text-[#53635a]">
                   Raw Crates: {rawCrateCount} · Sky Jam: {skyJamCount} · Star Cake: {starCakeCount}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => onOpenModal(null)}
-                className="cursor-pointer rounded-lg px-3 py-1.5 text-sm font-bold text-[#4a2e16] bg-[#f0dec0] border border-[#8b5a2b]"
+                className="cursor-pointer rounded-lg border border-[#18241d]/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#18241d] hover:bg-[#f1ede4]"
               >
                 Close
               </button>
             </div>
-            <div className="space-y-3 p-5">
+            <div className="space-y-3 p-6">
               {rawCrateCount <= 0 && (
-                <div className="rounded-xl bg-[#fff0d6] border border-[#d9822b] px-3.5 py-2.5 text-xs font-semibold text-[#5e380b]">
-                  Harvest mature crops first to collect raw crop crates for processing.
+                <div className="rounded-xl border border-[#d6b36b] bg-[#fbf4e4] px-3.5 py-2.5 text-xs font-medium text-[#6e4d12]">
+                  Harvest mature crops first to gather raw crop crates for pressing.
                 </div>
               )}
               {(['SkyJam', 'StarCake'] as const).map((productKey) => {
@@ -591,20 +618,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 return (
                   <div
                     key={productKey}
-                    className="flex items-center justify-between gap-3 rounded-xl bg-white p-4 border-2 border-[#e2cfb0]"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#18241d]/12 bg-white p-4"
                   >
                     <div>
-                      <div className="font-display text-base font-bold text-[#4a2e16]">{info.label}</div>
-                      <div className="text-xs text-[#6e4b2a]">{info.description}</div>
+                      <div className="text-sm font-bold text-[#18241d]">{info.label}</div>
+                      <div className="mt-0.5 text-xs text-[#53635a]">{info.description}</div>
                     </div>
                     <button
                       type="button"
                       disabled={rawCrateCount <= 0}
                       onClick={() => onJuicer(productKey)}
-                      className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
+                      className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
                       style={{
                         backgroundColor:
-                          rawCrateCount > 0 ? (productKey === 'SkyJam' ? '#d95b8f' : '#e67e22') : '#9c8c78',
+                          rawCrateCount > 0 ? (productKey === 'SkyJam' ? '#9c4c63' : '#b87624') : '#96a19a',
                       }}
                     >
                       {productKey === 'SkyJam' ? 'Craft Sky Jam' : 'Bake Star Cake'}
@@ -618,28 +645,25 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       )}
 
       {phase === 'playing' && activeModal === 'worldStore' && (
-        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/35 p-4">
-          <div
-            className="flex max-h-[82vh] w-full max-w-3xl flex-col rounded-2xl shadow-2xl"
-            style={{ backgroundColor: '#fff8e7', border: '3px solid #8b5a2b' }}
-          >
-            <div className="flex items-center justify-between border-b-2 border-[#d8c3a5] px-5 py-3.5">
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#0f1a14]/40 p-4">
+          <div className="flex max-h-[82vh] w-full max-w-3xl flex-col rounded-2xl" style={MODAL_STYLE}>
+            <div className="flex items-center justify-between border-b border-[#18241d]/12 px-6 py-4">
               <div>
-                <h2 className="font-display text-xl font-bold text-[#4a2e16]">World Store</h2>
-                <div className="text-xs font-semibold text-[#6e4b2a]">
-                  Coins: <span className="font-mono-num">{state.coins}</span> · Weather, Boosts, Flying Pets &amp; Sky Land
+                <h2 className="font-display text-xl font-bold text-[#18241d]">World Store &amp; Sanctuary</h2>
+                <div className="mt-0.5 text-xs font-medium text-[#53635a]">
+                  Balance: <span className="font-mono-num font-semibold text-[#18241d]">{state.coins.toLocaleString()}c</span> · Weather, Boosts, Companion Flyers &amp; Sky Land
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => onOpenModal(null)}
-                className="cursor-pointer rounded-lg px-3 py-1.5 text-sm font-bold text-[#4a2e16] bg-[#f0dec0] border border-[#8b5a2b]"
+                className="cursor-pointer rounded-lg border border-[#18241d]/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#18241d] hover:bg-[#f1ede4]"
               >
                 Close
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-2 border-b border-[#e7d7bd] bg-[#fdf1d6] px-5 py-2.5">
+            <div className="flex flex-wrap gap-2 border-b border-[#18241d]/10 bg-[#f3efe6] px-6 py-2.5">
               {(
                 [
                   ['weather', 'Weather'],
@@ -647,24 +671,27 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   ['pets', 'Flying Pets'],
                   ['land', 'Buy Land'],
                 ] as const
-              ).map(([tabKey, label]) => (
-                <button
-                  key={tabKey}
-                  type="button"
-                  onClick={() => onChangeWorldTab(tabKey)}
-                  className="cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors"
-                  style={{
-                    backgroundColor: worldTab === tabKey ? '#8b5a2b' : '#ffffff',
-                    color: worldTab === tabKey ? '#ffffff' : '#4a2e16',
-                    border: '1.5px solid #8b5a2b',
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
+              ).map(([tabKey, label]) => {
+                const active = worldTab === tabKey;
+                return (
+                  <button
+                    key={tabKey}
+                    type="button"
+                    onClick={() => onChangeWorldTab(tabKey)}
+                    className="cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors"
+                    style={{
+                      backgroundColor: active ? '#18241d' : '#ffffff',
+                      color: active ? '#ffffff' : '#18241d',
+                      border: `1px solid ${active ? '#18241d' : 'rgba(24,36,29,0.16)'}`,
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="space-y-3 overflow-y-auto p-5">
+            <div className="space-y-3 overflow-y-auto p-6">
               {worldTab === 'weather' &&
                 WEATHER_SHOP.map((w) => {
                   const held = state.weatherTickets[w.key] ?? 0;
@@ -672,21 +699,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   return (
                     <div
                       key={w.key}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3.5 border-2 border-[#e2cfb0]"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#18241d]/12 bg-white p-3.5"
                     >
                       <div>
-                        <div className="font-display text-base font-bold text-[#4a2e16]">
-                          {w.label} <span className="font-mono-num text-xs text-[#3f95d8]">(Held: {held})</span>
+                        <div className="text-sm font-bold text-[#18241d]">
+                          {w.label} <span className="font-mono-num text-xs font-semibold text-[#235a87]">(Held: {held})</span>
                         </div>
-                        <div className="text-xs text-[#6e4b2a]">{w.description}</div>
+                        <div className="mt-0.5 text-xs text-[#53635a]">{w.description}</div>
                       </div>
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
                           disabled={!canAfford}
                           onClick={() => onBuyWeather(w.key)}
-                          className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold text-white disabled:opacity-45"
-                          style={{ backgroundColor: canAfford ? '#3f95d8' : '#9c8c78' }}
+                          className="cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-45"
+                          style={{ backgroundColor: canAfford ? '#234c6b' : '#96a19a' }}
                         >
                           Buy ({w.cost}c)
                         </button>
@@ -694,8 +721,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                           type="button"
                           disabled={held <= 0}
                           onClick={() => onActivateWeather(w.key)}
-                          className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold text-white disabled:opacity-45"
-                          style={{ backgroundColor: held > 0 ? '#379c56' : '#9c8c78' }}
+                          className="cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-45"
+                          style={{ backgroundColor: held > 0 ? '#1d6342' : '#96a19a' }}
                         >
                           Activate
                         </button>
@@ -711,18 +738,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   return (
                     <div
                       key={item.key}
-                      className="flex items-center justify-between gap-3 rounded-xl bg-white p-3.5 border-2 border-[#e2cfb0]"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[#18241d]/12 bg-white p-3.5"
                     >
                       <div>
-                        <div className="font-display text-base font-bold text-[#4a2e16]">{item.label}</div>
-                        <div className="text-xs text-[#6e4b2a]">{item.description}</div>
+                        <div className="text-sm font-bold text-[#18241d]">{item.label}</div>
+                        <div className="mt-0.5 text-xs text-[#53635a]">{item.description}</div>
                       </div>
                       <button
                         type="button"
                         disabled={!canAfford || cdLeft > 0}
                         onClick={() => onUseConsumable(item.key)}
-                        className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold text-white disabled:opacity-45"
-                        style={{ backgroundColor: canAfford && cdLeft === 0 ? '#e67e22' : '#9c8c78' }}
+                        className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-45"
+                        style={{ backgroundColor: canAfford && cdLeft === 0 ? '#b87624' : '#96a19a' }}
                       >
                         {cdLeft > 0 ? `Cooldown ${cdLeft}s` : `Use (${item.cost}c)`}
                       </button>
@@ -738,16 +765,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   return (
                     <div
                       key={pet.key}
-                      className="flex items-center justify-between gap-3 rounded-xl bg-white p-3.5 border-2 border-[#e2cfb0]"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[#18241d]/12 bg-white p-3.5"
                     >
                       <div className="flex items-center gap-3">
                         <span
-                          className="inline-block h-6 w-6 rounded-md border border-black/20"
+                          className="inline-block h-6 w-6 rounded-full border border-black/15"
                           style={{ backgroundColor: pet.bodyColor }}
                         />
                         <div>
-                          <div className="font-display text-base font-bold text-[#4a2e16]">{pet.name}</div>
-                          <div className="text-xs text-[#6e4b2a]">
+                          <div className="text-sm font-bold text-[#18241d]">{pet.name}</div>
+                          <div className="text-xs text-[#53635a]">
                             Orbit {pet.orbitRadius}m · Altitude {pet.flightHeight}m · Speed {pet.flightSpeed}
                           </div>
                         </div>
@@ -756,15 +783,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         type="button"
                         disabled={!owned && !canAfford}
                         onClick={() => onBuyOrTogglePet(pet.key)}
-                        className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold text-white disabled:opacity-45"
+                        className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-45"
                         style={{
                           backgroundColor: active
-                            ? '#d9822b'
+                            ? '#b87624'
                             : owned
-                              ? '#379c56'
+                              ? '#1d6342'
                               : canAfford
-                                ? '#8e44ad'
-                                : '#9c8c78',
+                                ? '#68368f'
+                                : '#96a19a',
                         }}
                       >
                         {active ? 'Dismiss' : owned ? 'Summon' : `Adopt (${pet.cost}c)`}
@@ -780,14 +807,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   return (
                     <div
                       key={slot.id}
-                      className="flex items-center justify-between gap-3 rounded-xl bg-white p-3.5 border-2 border-[#e2cfb0]"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[#18241d]/12 bg-white p-3.5"
                     >
                       <div>
-                        <div className="font-display text-base font-bold text-[#4a2e16]">{slot.label}</div>
-                        <div className="text-xs text-[#6e4b2a]">{slot.description}</div>
+                        <div className="text-sm font-bold text-[#18241d]">{slot.label}</div>
+                        <div className="mt-0.5 text-xs text-[#53635a]">{slot.description}</div>
                       </div>
                       {unlocked ? (
-                        <span className="rounded-lg bg-[#d8f5e0] px-3 py-1.5 text-xs font-bold text-[#1f6a37]">
+                        <span className="rounded-lg bg-[#e4f3e9] px-3 py-1.5 text-xs font-semibold text-[#1d6342]">
                           Unlocked
                         </span>
                       ) : (
@@ -795,8 +822,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                           type="button"
                           disabled={!canAfford}
                           onClick={() => onBuyLand(slot.id)}
-                          className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold text-white disabled:opacity-45"
-                          style={{ backgroundColor: canAfford ? '#379c56' : '#9c8c78' }}
+                          className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-45"
+                          style={{ backgroundColor: canAfford ? '#1d6342' : '#96a19a' }}
                         >
                           Unlock ({slot.price}c)
                         </button>
@@ -810,57 +837,53 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       )}
 
       {phase === 'playing' && activeModal === 'trade' && (
-        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/35 p-4">
-          <div
-            className="w-full max-w-md rounded-2xl shadow-2xl"
-            style={{ backgroundColor: '#fff8e7', border: '3px solid #8b5a2b' }}
-          >
-            <div className="flex items-center justify-between border-b-2 border-[#d8c3a5] px-5 py-3.5">
-              <h2 className="font-display text-xl font-bold text-[#4a2e16]">Co-Op Trade Post</h2>
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#0f1a14]/40 p-4">
+          <div className="w-full max-w-md rounded-2xl" style={MODAL_STYLE}>
+            <div className="flex items-center justify-between border-b border-[#18241d]/12 px-6 py-4">
+              <h2 className="font-display text-xl font-bold text-[#18241d]">Co-Op Trade Post</h2>
               <button
                 type="button"
                 onClick={() => {
                   if (state.trade.active) onCancelTrade();
                   onOpenModal(null);
                 }}
-                className="cursor-pointer rounded-lg px-3 py-1.5 text-sm font-bold text-[#4a2e16] bg-[#f0dec0] border border-[#8b5a2b]"
+                className="cursor-pointer rounded-lg border border-[#18241d]/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#18241d] hover:bg-[#f1ede4]"
               >
                 Close
               </button>
             </div>
 
             {!state.trade.active ? (
-              <div className="p-5 text-center space-y-4">
-                <p className="text-sm text-[#6e4b2a]">
-                  Trade coins safely with your sky island partner <strong>Maya</strong> using symmetric mutual confirmation.
+              <div className="p-6 text-center space-y-4">
+                <p className="text-sm leading-relaxed text-[#53635a]">
+                  Exchange coins safely with your sanctuary partner <strong>Maya</strong> using symmetric mutual confirmation.
                 </p>
                 <button
                   type="button"
                   onClick={onStartTrade}
-                  className="cursor-pointer rounded-xl px-6 py-2.5 text-sm font-bold text-white"
-                  style={{ backgroundColor: '#379c56', border: '2px solid #226638' }}
+                  className="cursor-pointer rounded-xl bg-[#1d6342] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#175035]"
                 >
                   Open Trade with Maya
                 </button>
               </div>
             ) : (
-              <div className="p-5 space-y-4">
+              <div className="p-6 space-y-4">
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-white p-3 border-2 border-[#e2cfb0]">
-                    <div className="text-xs font-bold text-[#8b5a2b]">Your Offer</div>
-                    <div className="font-mono-num text-xl font-bold text-[#4a2e16]">
+                  <div className="rounded-xl border border-[#18241d]/12 bg-white p-3.5">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#53635a]">Your Offer</div>
+                    <div className="font-mono-num mt-1 text-xl font-bold text-[#18241d]">
                       {state.trade.myOffer}c
                     </div>
-                    <div className="mt-1 text-[11px] font-bold text-[#379c56]">
+                    <div className="mt-1 text-xs font-semibold text-[#1d6342]">
                       {state.trade.myConfirmed ? 'Confirmed' : 'Pending'}
                     </div>
                   </div>
-                  <div className="rounded-xl bg-white p-3 border-2 border-[#e2cfb0]">
-                    <div className="text-xs font-bold text-[#8b5a2b]">{state.trade.partnerName}</div>
-                    <div className="font-mono-num text-xl font-bold text-[#4a2e16]">
+                  <div className="rounded-xl border border-[#18241d]/12 bg-white p-3.5">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#53635a]">{state.trade.partnerName}</div>
+                    <div className="font-mono-num mt-1 text-xl font-bold text-[#18241d]">
                       {state.trade.partnerOffer}c
                     </div>
-                    <div className="mt-1 text-[11px] font-bold text-[#3f95d8]">
+                    <div className="mt-1 text-xs font-semibold text-[#235a87]">
                       {state.trade.partnerConfirmed ? 'Confirmed' : 'Waiting'}
                     </div>
                   </div>
@@ -874,12 +897,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     value={tradeInput}
                     onChange={(e) => setTradeInput(e.target.value)}
                     aria-label="Coin offer amount"
-                    className="w-28 rounded-lg border-2 border-[#8b5a2b] bg-white px-2.5 py-1.5 font-mono-num text-sm font-bold text-[#4a2e16]"
+                    className="w-28 rounded-lg border border-[#18241d]/20 bg-white px-3 py-1.5 font-mono-num text-sm font-semibold text-[#18241d]"
                   />
                   <button
                     type="button"
                     onClick={() => onSetTradeOffer(Number(tradeInput) || 0)}
-                    className="cursor-pointer rounded-lg bg-[#8b5a2b] px-3 py-1.5 text-xs font-bold text-white"
+                    className="cursor-pointer rounded-lg bg-[#18241d] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#2a3b31]"
                   >
                     Set Offer
                   </button>
@@ -890,7 +913,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       setTradeInput(String(amt));
                       onSetTradeOffer(amt);
                     }}
-                    className="cursor-pointer rounded-lg bg-[#f0dec0] px-2.5 py-1.5 text-xs font-bold text-[#4a2e16] border border-[#8b5a2b]"
+                    className="cursor-pointer rounded-lg border border-[#18241d]/15 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#18241d] hover:bg-[#f1ede4]"
                   >
                     100c
                   </button>
@@ -900,7 +923,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       setTradeInput('0');
                       onSetTradeOffer(0);
                     }}
-                    className="cursor-pointer rounded-lg bg-[#f0dec0] px-2.5 py-1.5 text-xs font-bold text-[#4a2e16] border border-[#8b5a2b]"
+                    className="cursor-pointer rounded-lg border border-[#18241d]/15 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#18241d] hover:bg-[#f1ede4]"
                   >
                     0
                   </button>
@@ -910,17 +933,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <button
                     type="button"
                     onClick={onCancelTrade}
-                    className="cursor-pointer rounded-xl px-4 py-2 text-xs font-bold text-[#6e4b2a] bg-[#f3e6d0] border border-[#8b5a2b]"
+                    className="cursor-pointer rounded-xl border border-[#18241d]/15 bg-[#f3efe6] px-4 py-2 text-xs font-semibold text-[#53635a] hover:bg-[#eae4d7]"
                   >
                     Cancel
                   </button>
                   <button
                     type="button"
                     onClick={onConfirmTrade}
-                    className="cursor-pointer flex-1 rounded-xl px-4 py-2 text-xs font-bold text-white"
+                    className="cursor-pointer flex-1 rounded-xl px-4 py-2 text-xs font-semibold text-white"
                     style={{
                       backgroundColor:
-                        state.trade.myConfirmed && state.trade.partnerConfirmed ? '#3f95d8' : '#379c56',
+                        state.trade.myConfirmed && state.trade.partnerConfirmed ? '#234c6b' : '#1d6342',
                     }}
                   >
                     {state.trade.myConfirmed && state.trade.partnerConfirmed
@@ -934,77 +957,92 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* ── Bottom Dock & Nearby Context Action ── */}
+      {/* ── Bottom Conservatory Action Dock & Context Prompt ── */}
       <div className="flex flex-col items-center gap-2">
         {phase === 'playing' && nearbyTarget && nearbyLabel && !activeModal && (
           <button
             type="button"
             onClick={() => onInteractTarget(nearbyTarget)}
-            className="pointer-events-auto cursor-pointer rounded-xl px-5 py-2 text-xs sm:text-sm font-bold text-white shadow-lg transition-transform hover:scale-[1.03]"
-            style={{
-              backgroundColor: '#379c56',
-              border: '2px solid #226638',
-            }}
+            className="pointer-events-auto cursor-pointer rounded-xl bg-[#1d6342] px-5 py-2 text-xs sm:text-sm font-semibold text-white shadow-md transition-transform hover:scale-[1.02] hover:bg-[#175035]"
           >
             {nearbyLabel}
           </button>
         )}
 
         <div
-          className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 shadow-xl"
-          style={{
-            backgroundColor: 'rgba(255, 248, 231, 0.95)',
-            border: '2px solid #8b5a2b',
-          }}
+          className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-2xl px-3 py-2"
+          style={PANEL_STYLE}
         >
           <button
             type="button"
             onClick={() => onOpenModal(activeModal === 'seedShop' ? null : 'seedShop')}
-            className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold text-[#4a2e16] bg-[#ffe8b8] border border-[#c28e3a] hover:bg-[#ffdc94]"
+            className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+            style={{
+              backgroundColor: activeModal === 'seedShop' ? '#18241d' : '#ffffff',
+              color: activeModal === 'seedShop' ? '#ffffff' : '#18241d',
+              border: '1px solid rgba(24,36,29,0.14)',
+            }}
           >
             Seed Shop
           </button>
           <button
             type="button"
             onClick={() => onOpenModal(activeModal === 'upgrades' ? null : 'upgrades')}
-            className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold text-[#4a2e16] bg-[#d8f1ff] border border-[#56a6d8] hover:bg-[#bde6ff]"
+            className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+            style={{
+              backgroundColor: activeModal === 'upgrades' ? '#18241d' : '#ffffff',
+              color: activeModal === 'upgrades' ? '#ffffff' : '#18241d',
+              border: '1px solid rgba(24,36,29,0.14)',
+            }}
           >
             Upgrades
           </button>
           <button
             type="button"
             onClick={() => onOpenModal(activeModal === 'worldStore' ? null : 'worldStore', 'weather')}
-            className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold text-[#4a2e16] bg-[#f7d9eb] border border-[#c96ea6] hover:bg-[#f2c3df]"
+            className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+            style={{
+              backgroundColor: activeModal === 'worldStore' ? '#18241d' : '#ffffff',
+              color: activeModal === 'worldStore' ? '#ffffff' : '#18241d',
+              border: '1px solid rgba(24,36,29,0.14)',
+            }}
           >
             World Store
           </button>
           <button
             type="button"
             onClick={() => onOpenModal(activeModal === 'trade' ? null : 'trade')}
-            className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold text-[#4a2e16] bg-[#e6dcff] border border-[#8e6ee0] hover:bg-[#d7c6ff]"
+            className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+            style={{
+              backgroundColor: activeModal === 'trade' ? '#18241d' : '#ffffff',
+              color: activeModal === 'trade' ? '#ffffff' : '#18241d',
+              border: '1px solid rgba(24,36,29,0.14)',
+            }}
           >
             Trade (Maya)
           </button>
-          <div className="h-5 w-px bg-[#d8c3a5]" />
+
+          <div className="mx-1 h-5 w-px bg-[#18241d]/12" />
+
           <button
             type="button"
             onClick={() => onOpenModal(activeModal === 'juicer' ? null : 'juicer')}
-            className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold text-white bg-[#d95b8f] border border-[#a83868] hover:bg-[#c84d80]"
+            className="cursor-pointer rounded-lg border border-[#9c4c63]/30 bg-[#f9eef1] px-3 py-1.5 text-xs font-semibold text-[#6e2d41] transition-colors hover:bg-[#f2dfe5]"
           >
-            Sky Juicer ({rawCrateCount})
+            Sky Juicer <span className="font-mono-num">({rawCrateCount})</span>
           </button>
           <button
             type="button"
             onClick={onLoadCart}
-            className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold text-[#4a2e16] bg-[#f4e4c7] border border-[#8b5a2b] hover:bg-[#ecd4aa]"
+            className="cursor-pointer rounded-lg border border-[#9e752d]/30 bg-[#f7f2e6] px-3 py-1.5 text-xs font-semibold text-[#5e4414] transition-colors hover:bg-[#efe6d2]"
           >
-            Load Cart ({state.cartItems.length}/{CART_CAPACITY})
+            Load Cart <span className="font-mono-num">({state.cartItems.length}/{CART_CAPACITY})</span>
           </button>
           <button
             type="button"
             onClick={onDeliverCart}
             disabled={state.cartDelivering}
-            className="cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-bold text-white bg-[#379c56] border border-[#226638] hover:bg-[#2f884a] disabled:opacity-50"
+            className="cursor-pointer rounded-lg bg-[#1d6342] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#175035] disabled:opacity-50"
           >
             {state.cartDelivering ? 'Delivering...' : 'Deliver Cart'}
           </button>

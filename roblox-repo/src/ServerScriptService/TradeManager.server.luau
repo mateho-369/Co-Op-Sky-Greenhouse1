@@ -1,9 +1,8 @@
 --!strict
 -- ServerScriptService/TradeManager.server.luau
--- Player-to-player trading (Growtopia-style). Two players meet at a Trade
--- Post, one requests a trade, the other accepts, they negotiate coin
--- offers, and complete the swap. All trades are distance-checked and
--- validated server-side so no coins are ever lost or duplicated.
+-- Safe player-to-player trading with mutual 2-step confirmation and support
+-- for trading both Coins and rare Mining Ores / Boss Cores. Trades work
+-- cleanly at Trade Posts or when visiting another player's Sky Villa.
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -19,11 +18,18 @@ export type TradeState = {
 	partner: Player,
 	myOffer: number,
 	partnerOffer: number,
-	state: "negotiating",
+	myOreKey: string?,
+	myOreQty: number,
+	partnerOreKey: string?,
+	partnerOreQty: number,
+	myConfirmed: boolean,
+	partnerConfirmed: boolean,
 }
 
 local trades: { [Player]: TradeState } = {}
 local tradeCooldown: { [Player]: number } = {}
+local pendingRequests: { [Player]: { from: Player } } = {}
+local requestTimeouts: { [Player]: thread } = {}
 local initialized = false
 
 local function notify(player: Player?, message: string, kind: string)
@@ -37,7 +43,6 @@ local function notify(player: Player?, message: string, kind: string)
 	end
 end
 
--- Fire a TradeUpdated event to one or both traders.
 local function pushTrade(player: Player, payload: any)
 	local event = RemoteManager.GetEvent("TradeUpdated")
 	if event then
@@ -45,12 +50,39 @@ local function pushTrade(player: Player, payload: any)
 	end
 end
 
-local function pushTradeBoth(a: Player, b: Player, payload: any)
-	local event = RemoteManager.GetEvent("TradeUpdated")
-	if event then
-		event:FireClient(a, payload)
-		event:FireClient(b, payload)
-	end
+local function syncActiveState(playerA: Player, kind: string)
+	local tA = trades[playerA]
+	if not tA then return end
+	local playerB = tA.partner
+	local tB = trades[playerB]
+	if not tB then return end
+
+	pushTrade(playerA, {
+		type = kind,
+		partnerName = playerB.Name,
+		partnerUserId = playerB.UserId,
+		myOffer = tA.myOffer,
+		partnerOffer = tA.partnerOffer,
+		myOreKey = tA.myOreKey,
+		myOreQty = tA.myOreQty,
+		partnerOreKey = tA.partnerOreKey,
+		partnerOreQty = tA.partnerOreQty,
+		myConfirmed = tA.myConfirmed,
+		partnerConfirmed = tA.partnerConfirmed,
+	})
+	pushTrade(playerB, {
+		type = kind,
+		partnerName = playerA.Name,
+		partnerUserId = playerA.UserId,
+		myOffer = tB.myOffer,
+		partnerOffer = tB.partnerOffer,
+		myOreKey = tB.myOreKey,
+		myOreQty = tB.myOreQty,
+		partnerOreKey = tB.partnerOreKey,
+		partnerOreQty = tB.partnerOreQty,
+		myConfirmed = tB.myConfirmed,
+		partnerConfirmed = tB.partnerConfirmed,
+	})
 end
 
 local function clearTrade(player: Player)
@@ -84,14 +116,8 @@ local function canTrade(player: Player): (boolean, string?)
 	return true, nil
 end
 
--- Pending trade requests: who asked whom, awaiting the target's response.
--- Avoids leaving the requester stuck in a half-open trade if the target
--- never responds (the request just times out and is discarded).
-local pendingRequests: { [Player]: { from: Player } } = {}
-local requestTimeouts: { [Player]: number } = {}
-
--- ── Request a trade with a nearby player ─────────────────────────────────────
 local function onRequestTrade(player: Player, targetUserId: number)
+	if type(targetUserId) ~= "number" then return end
 	local ok, reason = canTrade(player)
 	if not ok then
 		notify(player, reason or "Cannot trade.", "Warning")
@@ -112,24 +138,18 @@ local function onRequestTrade(player: Player, targetUserId: number)
 		return
 	end
 	local dist = distanceBetween(player, target)
-	if dist > GameConfig.Trade.maxDistance then
-		notify(player, "Move closer to " .. target.Name .. " to trade.", "Warning")
+	if dist > 48 then
+		notify(player, "Visit " .. target.Name .. "'s Sky Villa or stand near them to trade.", "Warning")
 		return
 	end
 
-	-- Clear any stale pending request from this player.
-	if pendingRequests[player] then
-		pendingRequests[player] = nil
-	end
-	-- Only one pending request may target a player at a time.
+	pendingRequests[player] = nil
 	if pendingRequests[target] then
 		notify(player, target.Name .. " already has a pending trade request.", "Warning")
 		return
 	end
 
 	pendingRequests[target] = { from = player }
-	-- Auto-expire the request after 15s if unanswered.
-	local now = Workspace:GetServerTimeNow()
 	requestTimeouts[target] = task.delay(15, function()
 		if pendingRequests[target] then
 			pendingRequests[target] = nil
@@ -142,13 +162,13 @@ local function onRequestTrade(player: Player, targetUserId: number)
 		fromName = player.Name,
 		fromUserId = player.UserId,
 	})
+	notify(player, "Trade request sent to " .. target.Name .. "!", "Info")
 end
 
--- ── Accept or decline an incoming trade request ───────────────────────────────
 local function onRespondTrade(player: Player, accept: boolean)
+	if type(accept) ~= "boolean" then accept = false end
 	local req = pendingRequests[player]
 	if not req then
-		-- No pending request — maybe a stale accept. Ignore gracefully.
 		return
 	end
 	local requester = req.from
@@ -159,30 +179,28 @@ local function onRespondTrade(player: Player, accept: boolean)
 	end
 
 	if accept then
-		-- Both players are confirmed; create the active trade on both sides.
 		local okA, reasonA = canTrade(requester)
 		if not okA then
 			notify(player, reasonA or "The requester can no longer trade.", "Warning")
 			pushTrade(requester, { type = "cancelled" })
 			return
 		end
-		trades[requester] = { partner = player, myOffer = 0, partnerOffer = 0, state = "negotiating" }
-		trades[player]   = { partner = requester, myOffer = 0, partnerOffer = 0, state = "negotiating" }
-		pushTrade(player, {
-			type = "active",
-			partnerName = requester.Name,
-			partnerUserId = requester.UserId,
-			myOffer = 0,
-			partnerOffer = 0,
-		})
-		pushTrade(requester, {
-			type = "active",
-			partnerName = player.Name,
-			partnerUserId = player.UserId,
-			myOffer = 0,
-			partnerOffer = 0,
-		})
-		notify(player, "Trade accepted. Set your offer and complete.", "Success")
+		trades[requester] = {
+			partner = player,
+			myOffer = 0, partnerOffer = 0,
+			myOreKey = nil, myOreQty = 0,
+			partnerOreKey = nil, partnerOreQty = 0,
+			myConfirmed = false, partnerConfirmed = false,
+		}
+		trades[player] = {
+			partner = requester,
+			myOffer = 0, partnerOffer = 0,
+			myOreKey = nil, myOreQty = 0,
+			partnerOreKey = nil, partnerOreQty = 0,
+			myConfirmed = false, partnerConfirmed = false,
+		}
+		syncActiveState(player, "active")
+		notify(player, "Trade opened! Set your Coins/Ores and Confirm.", "Success")
 	else
 		pushTrade(player, { type = "cancelled" })
 		pushTrade(requester, { type = "cancelled" })
@@ -190,46 +208,74 @@ local function onRespondTrade(player: Player, accept: boolean)
 	end
 end
 
--- ── Set this player's coin offer ──────────────────────────────────────────────
-local function onSetOffer(player: Player, amount: number)
+local function onSetOffer(player: Player, amount: number, oreKey: any, oreQty: any)
 	local t = trades[player]
-	if not t then
-		return
-	end
-	local offer = math.floor(amount or 0)
-	if offer < 0 then
-		offer = 0
-	end
+	if not t then return end
+	local partner = t.partner
+	local tPartner = trades[partner]
+	if not tPartner then return end
+
+	local offer = math.max(0, math.floor(tonumber(amount) or 0))
 	if offer > GameConfig.Trade.maxTradeAmount then
 		notify(player, "Offer is too large (max " .. tostring(GameConfig.Trade.maxTradeAmount) .. "c).", "Warning")
 		return
 	end
 	local data = DataManager.GetData(player)
-	if not data then
-		return
-	end
+	if not data then return end
 	if offer > data.coins then
 		notify(player, "You only have " .. tostring(data.coins) .. " coins.", "Warning")
 		return
 	end
+
+	local validOreKey: string? = nil
+	local validOreQty = 0
+	if type(oreKey) == "string" and GameConfig.Ores[oreKey] then
+		local reqQty = math.max(0, math.floor(tonumber(oreQty) or 0))
+		if reqQty > 0 then
+			local have = data.ores[oreKey] or 0
+			if reqQty > have then
+				notify(player, "You only own " .. tostring(have) .. " " .. GameConfig.Ores[oreKey].name .. ".", "Warning")
+				return
+			end
+			validOreKey = oreKey
+			validOreQty = reqQty
+		end
+	end
+
 	t.myOffer = offer
-	pushTradeBoth(player, t.partner, {
-		type = "offer",
-		myOffer = t.myOffer,
-		partnerOffer = t.partnerOffer,
-	})
+	t.myOreKey = validOreKey
+	t.myOreQty = validOreQty
+	t.myConfirmed = false
+	t.partnerConfirmed = false
+
+	tPartner.partnerOffer = offer
+	tPartner.partnerOreKey = validOreKey
+	tPartner.partnerOreQty = validOreQty
+	tPartner.myConfirmed = false
+	tPartner.partnerConfirmed = false
+
+	syncActiveState(player, "offer")
 end
 
--- ── Complete the trade (swap coins) ──────────────────────────────────────────
 local function onCompleteTrade(player: Player)
 	local t = trades[player]
-	if not t then
+	if not t then return end
+	local partner = t.partner
+	local tPartner = trades[partner]
+	if not tPartner then return end
+
+	local dist = distanceBetween(player, partner)
+	if dist > 48 then
+		notify(player, "Move closer to " .. partner.Name .. " to confirm.", "Warning")
 		return
 	end
-	local partner = t.partner
-	local dist = distanceBetween(player, partner)
-	if dist > GameConfig.Trade.maxDistance then
-		notify(player, "Move closer to " .. partner.Name .. " to complete the trade.", "Warning")
+
+	t.myConfirmed = true
+	tPartner.partnerConfirmed = true
+
+	if not tPartner.myConfirmed then
+		syncActiveState(player, "confirm")
+		notify(partner, player.Name .. " confirmed the trade! Click Confirm to swap.", "Info")
 		return
 	end
 
@@ -240,21 +286,40 @@ local function onCompleteTrade(player: Player)
 		return
 	end
 
-	-- Final validation: both must still have enough coins for their offers.
-	if t.myOffer > dataA.coins then
-		notify(player, "Your coins changed. Adjust your offer.", "Warning")
+	if t.myOffer > dataA.coins or t.partnerOffer > dataB.coins then
+		notify(player, "Coins changed! Both offers unlocked.", "Warning")
+		t.myConfirmed = false; t.partnerConfirmed = false
+		tPartner.myConfirmed = false; tPartner.partnerConfirmed = false
+		syncActiveState(player, "confirm")
 		return
 	end
-	if t.partnerOffer > dataB.coins then
-		notify(player, "Your partner's coins changed. Wait for them to adjust.", "Warning")
+	if t.myOreKey and t.myOreQty > 0 and (dataA.ores[t.myOreKey] or 0) < t.myOreQty then
+		notify(player, "Ores changed! Offers unlocked.", "Warning")
+		t.myConfirmed = false; t.partnerConfirmed = false
+		tPartner.myConfirmed = false; tPartner.partnerConfirmed = false
+		syncActiveState(player, "confirm")
+		return
+	end
+	if t.partnerOreKey and t.partnerOreQty > 0 and (dataB.ores[t.partnerOreKey] or 0) < t.partnerOreQty then
+		notify(player, "Partner ores changed! Offers unlocked.", "Warning")
+		t.myConfirmed = false; t.partnerConfirmed = false
+		tPartner.myConfirmed = false; tPartner.partnerConfirmed = false
+		syncActiveState(player, "confirm")
 		return
 	end
 
-	-- Execute the swap.
-	dataA.coins -= t.myOffer
-	dataA.coins += t.partnerOffer
-	dataB.coins -= t.partnerOffer
-	dataB.coins += t.myOffer
+	-- Atomic coin + ore swap
+	dataA.coins = dataA.coins - t.myOffer + t.partnerOffer
+	dataB.coins = dataB.coins - t.partnerOffer + t.myOffer
+
+	if t.myOreKey and t.myOreQty > 0 then
+		DataManager.RemoveOre(player, t.myOreKey, t.myOreQty)
+		DataManager.AddOre(partner, t.myOreKey, t.myOreQty)
+	end
+	if t.partnerOreKey and t.partnerOreQty > 0 then
+		DataManager.RemoveOre(partner, t.partnerOreKey, t.partnerOreQty)
+		DataManager.AddOre(player, t.partnerOreKey, t.partnerOreQty)
+	end
 
 	DataManager.NotifyChanged(player)
 	DataManager.NotifyChanged(partner)
@@ -268,22 +333,26 @@ local function onCompleteTrade(player: Player)
 		type = "completed",
 		gave = t.myOffer,
 		received = t.partnerOffer,
+		gaveOre = t.myOreKey,
+		gaveOreQty = t.myOreQty,
+		receivedOre = t.partnerOreKey,
+		receivedOreQty = t.partnerOreQty,
 	})
 	pushTrade(partner, {
 		type = "completed",
 		gave = t.partnerOffer,
 		received = t.myOffer,
+		gaveOre = t.partnerOreKey,
+		gaveOreQty = t.partnerOreQty,
+		receivedOre = t.myOreKey,
+		receivedOreQty = t.myOreQty,
 	})
 	clearTrade(player)
-	notify(player, "Trade complete! You gave " .. tostring(t.myOffer) .. "c and received " .. tostring(t.partnerOffer) .. "c.", "Success")
 end
 
--- ── Cancel an active trade ────────────────────────────────────────────────────
 local function onCancelTrade(player: Player)
 	local t = trades[player]
-	if not t then
-		return
-	end
+	if not t then return end
 	local partner = t.partner
 	clearTrade(player)
 	pushTrade(player, { type = "cancelled" })
@@ -292,7 +361,6 @@ local function onCancelTrade(player: Player)
 	end
 end
 
--- Clear any dangling trades/requests when a player leaves.
 local function onPlayerRemoving(player: Player)
 	local t = trades[player]
 	if t then
@@ -303,7 +371,6 @@ local function onPlayerRemoving(player: Player)
 		end
 	end
 	if pendingRequests[player] then
-		-- Player was the target of a request that will now never be answered.
 		local requester = pendingRequests[player].from
 		pendingRequests[player] = nil
 		if requestTimeouts[player] then
@@ -317,37 +384,24 @@ local function onPlayerRemoving(player: Player)
 end
 
 function TradeManager.Init()
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 	RemoteManager.Init()
 	DataManager.Init()
 
 	local reqEvent = RemoteManager.GetEvent("RequestTrade")
-	if reqEvent then
-		reqEvent.OnServerEvent:Connect(onRequestTrade)
-	end
+	if reqEvent then reqEvent.OnServerEvent:Connect(onRequestTrade) end
 	local respEvent = RemoteManager.GetEvent("RespondTrade")
-	if respEvent then
-		respEvent.OnServerEvent:Connect(onRespondTrade)
-	end
+	if respEvent then respEvent.OnServerEvent:Connect(onRespondTrade) end
 	local offerEvent = RemoteManager.GetEvent("SetTradeOffer")
-	if offerEvent then
-		offerEvent.OnServerEvent:Connect(onSetOffer)
-	end
+	if offerEvent then offerEvent.OnServerEvent:Connect(onSetOffer) end
 	local completeEvent = RemoteManager.GetEvent("CompleteTrade")
-	if completeEvent then
-		completeEvent.OnServerEvent:Connect(onCompleteTrade)
-	end
+	if completeEvent then completeEvent.OnServerEvent:Connect(onCompleteTrade) end
 	local cancelEvent = RemoteManager.GetEvent("CancelTrade")
-	if cancelEvent then
-		cancelEvent.OnServerEvent:Connect(onCancelTrade)
-	end
+	if cancelEvent then cancelEvent.OnServerEvent:Connect(onCancelTrade) end
 
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
-
-	print("[CoOp] TradeManager: player trading ready")
+	print("[CoOp] TradeManager: mutual confirmation + Coin/Ore trading ready")
 end
 
 local ok, e = pcall(TradeManager.Init)

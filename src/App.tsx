@@ -79,10 +79,18 @@ export default function App() {
     [syncUiNow],
   );
 
-  // Sync body dataset & phaseRef
+  // Sync body dataset, phaseRef & ambient sky music
   useEffect(() => {
     phaseRef.current = phase;
     document.body.dataset.state = phase;
+    if (phase === 'playing') {
+      soundSynth.startMusic();
+    } else {
+      soundSynth.stopMusic();
+    }
+    return () => {
+      soundSynth.stopMusic();
+    };
   }, [phase]);
 
   const handleInteractTarget = useCallback(

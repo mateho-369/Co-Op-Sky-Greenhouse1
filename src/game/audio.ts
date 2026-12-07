@@ -115,6 +115,63 @@ class SoundSynth {
         break;
     }
   }
+
+  private musicTimer: number | null = null;
+  private musicActive = false;
+  private noteIndex = 0;
+
+  public startMusic(): void {
+    if (this.musicActive || typeof window === 'undefined') return;
+    this.musicActive = true;
+    const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33];
+    const playStep = () => {
+      if (!this.musicActive) return;
+      if (!this.muted) {
+        const ctx = this.getCtx();
+        if (ctx) {
+          const freq = scale[this.noteIndex % scale.length];
+          const bass = this.noteIndex % 4 === 0 ? freq * 0.25 : null;
+          this.noteIndex++;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.025, now + 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.85);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.9);
+
+          if (bass) {
+            const bOsc = ctx.createOscillator();
+            const bGain = ctx.createGain();
+            bOsc.type = 'triangle';
+            bOsc.frequency.setValueAtTime(bass, now);
+            bGain.gain.setValueAtTime(0.001, now);
+            bGain.gain.linearRampToValueAtTime(0.02, now + 0.12);
+            bGain.gain.exponentialRampToValueAtTime(0.0008, now + 1.4);
+            bOsc.connect(bGain);
+            bGain.connect(ctx.destination);
+            bOsc.start(now);
+            bOsc.stop(now + 1.45);
+          }
+        }
+      }
+      this.musicTimer = window.setTimeout(playStep, 720);
+    };
+    playStep();
+  }
+
+  public stopMusic(): void {
+    this.musicActive = false;
+    if (this.musicTimer !== null) {
+      window.clearTimeout(this.musicTimer);
+      this.musicTimer = null;
+    }
+  }
 }
 
 export const soundSynth = new SoundSynth();

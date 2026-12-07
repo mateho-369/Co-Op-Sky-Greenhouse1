@@ -9,6 +9,7 @@
 --   SunnyBoost  -> warm sun glow + rotating light rays above the island
 
 local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -64,9 +65,10 @@ local function buildButterfly(color: Color3): Model
 	for _, side in ipairs({ -1, 1 }) do
 		local wing = Instance.new("Part")
 		wing.Name = "Wing"
+		wing:SetAttribute("Side", side)
 		wing.Shape = Enum.PartType.Cylinder
-		wing.Size = Vector3.new(1.1, 0.06, 0.6)
-		wing.CFrame = CFrame.new(side * 0.4, 0, 0) * CFrame.Angles(0, 0, math.rad(if side < 0 then 30 else -30))
+		wing.Size = Vector3.new(0.05, 0.85, 0.85)
+		wing.CFrame = CFrame.new(side * 0.44, 0, 0) * CFrame.Angles(0, 0, side * math.rad(24)) * CFrame.Angles(0, 0, math.rad(90))
 		wing.Material = Enum.Material.SmoothPlastic
 		wing.Color = color
 		wing.CanCollide = false
@@ -77,14 +79,16 @@ local function buildButterfly(color: Color3): Model
 end
 
 local function flapWings(model: Model, phase: number)
-	-- Wing flap: rotate wings via CFrame on the two wing parts
-	local flapAngle = math.sin(phase * 8) * 0.6
+	-- Wing flap: rotate flat wings cleanly up and down around local Z
+	local flapAngle = math.sin(phase * 8) * 0.55
 	local pivot = model:GetPivot()
 	for _, part in ipairs(model:GetChildren()) do
 		if part.Name == "Wing" and part:IsA("Part") then
-			local side = part.CFrame.X < 0 and -1 or 1
-			part.CFrame = pivot * CFrame.new(side * 0.4, 0, 0)
-				* CFrame.Angles(flapAngle, 0, math.rad(if side < 0 then 30 else -30))
+			local sideAttr = part:GetAttribute("Side")
+			local side = if type(sideAttr) == "number" then sideAttr else 1
+			part.CFrame = pivot * CFrame.new(side * 0.44, 0, 0)
+				* CFrame.Angles(0, 0, side * (math.rad(24) + flapAngle))
+				* CFrame.Angles(0, 0, math.rad(90))
 		end
 	end
 end
@@ -137,7 +141,7 @@ local function spawnDroplet(x: number, y: number, z: number, color: Color3)
 	local droplet = Instance.new("Part")
 	droplet.Name = "RainDrop"
 	droplet.Shape = Enum.PartType.Cylinder
-	droplet.Size = Vector3.new(0.2, 1.6, 0.2)
+	droplet.Size = Vector3.new(1.6, 0.16, 0.16)
 	droplet.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, 0, math.rad(90))
 	droplet.Material = Enum.Material.Neon
 	droplet.Color = color
@@ -268,9 +272,38 @@ local function clearEffect()
 	rays = nil
 end
 
+local function applyLightingAtmosphere(weatherType: string)
+	local lookupKey = weatherType
+	if lookupKey == "None" or lookupKey == "" then
+		lookupKey = "DefaultSky"
+	elseif lookupKey == "DoubleRain" then
+		lookupKey = "BubbleRain"
+	elseif lookupKey == "SuperSun" then
+		lookupKey = "SunnyBoost"
+	end
+	local machine = GameConfig.GetWeatherMachine(lookupKey) or GameConfig.GetWeatherMachine("DefaultSky")
+	if not machine then
+		return
+	end
+	local fogEnd = if lookupKey == "DefaultSky" then 1400 else 920
+	TweenService:Create(
+		Lighting,
+		TweenInfo.new(1.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{
+			ClockTime = machine.clockTime,
+			Brightness = machine.brightness,
+			Ambient = machine.ambient,
+			OutdoorAmbient = machine.outdoor,
+			FogColor = machine.fogColor,
+			FogEnd = fogEnd,
+		}
+	):Play()
+end
+
 local function applyEffect(weatherType: string)
 	clearEffect()
 	currentEffect = weatherType
+	applyLightingAtmosphere(weatherType)
 
 	if weatherType == "BubbleRain" then
 		startRain(RAIN_COLOR)
@@ -314,7 +347,7 @@ local function applyEffect(weatherType: string)
 			end
 		end)
 	elseif weatherType == "Starfall" then
-		starTask = startStarfall()
+		startStarfall()
 	elseif weatherType == "GoldenStarfall" then
 		-- Golden starfall: reuse starfall with a golden tint on the sparkle.
 		startStarfall()
@@ -342,6 +375,7 @@ local function onWeatherUpdated(payload: any)
 	if weatherType == "None" then
 		clearEffect()
 		currentEffect = nil
+		applyLightingAtmosphere("DefaultSky")
 	else
 		applyEffect(weatherType)
 	end
@@ -351,6 +385,10 @@ function WeatherVisuals.Init()
 	local remote = ClientRemotes.Get("WeatherUpdated")
 	if remote and remote:IsA("RemoteEvent") then
 		(remote :: RemoteEvent).OnClientEvent:Connect(onWeatherUpdated)
+		local initialWeather = remote:GetAttribute("WeatherType")
+		if type(initialWeather) == "string" and initialWeather ~= "" then
+			onWeatherUpdated({ type = initialWeather })
+		end
 	end
 	-- Always-on ambient butterflies for a lively, lived-in world
 	startAmbientButterflies()

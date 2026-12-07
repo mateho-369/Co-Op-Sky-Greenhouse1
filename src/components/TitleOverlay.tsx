@@ -1,87 +1,103 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { StudioExportModal } from './StudioExportModal';
 
 interface TitleOverlayProps {
   onStart: () => void;
 }
 
 export const TitleOverlay: React.FC<TitleOverlayProps> = ({ onStart }) => {
+  const [studioView, setStudioView] = useState<'setup' | 'catalog' | null>(null);
+
   return (
     <div
-      className="fixed inset-0 z-30 flex flex-col items-center justify-between px-6 py-8 pointer-events-none select-none"
+      className="fixed inset-0 z-30 flex flex-col items-center justify-between px-6 py-7 pointer-events-none select-none"
       aria-label="Title screen"
     >
-      {/* Top branding banner over live 3D sky greenhouse flyover */}
+      {/* Top botanical conservatory masthead over live 3D flyover */}
       <div
-        className="pointer-events-auto mt-2 max-w-2xl w-full rounded-2xl px-8 py-6 text-center shadow-2xl"
+        className="pointer-events-auto mt-1 max-w-xl w-full rounded-2xl px-8 py-6 text-center"
         style={{
-          backgroundColor: 'rgba(255, 248, 231, 0.94)',
-          border: '3px solid #8b5a2b',
-          boxShadow: '0 18px 40px rgba(45, 28, 12, 0.28)',
+          backgroundColor: 'rgba(250, 248, 243, 0.93)',
+          border: '1px solid rgba(24, 36, 29, 0.14)',
+          boxShadow: '0 18px 46px rgba(17, 29, 23, 0.18)',
         }}
       >
-        <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-[#e6f7ea] border-2 border-[#4ab66a]">
-          <svg
-            viewBox="0 0 64 64"
-            className="h-10 w-10"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
-          >
-            <circle cx="48" cy="15" r="7" fill="#ffd76e" />
-            <path
-              d="M14 34C14 21 22 14 32 14C42 14 50 21 50 34H14Z"
-              fill="#b4ebfa"
-              stroke="#603c1e"
-              strokeWidth="2.8"
-            />
-            <path d="M32 14V34M22 18V34M42 18V34" stroke="#603c1e" strokeWidth="2" />
-            <rect x="11" y="34" width="42" height="10" rx="3" fill="#8b5a2b" />
-            <rect x="15" y="44" width="34" height="6" rx="2" fill="#6ee787" />
-            <path
-              d="M32 34V24M32 28C28 28 25 25 25 22C28 22 31 24 32 28ZM32 26C36 26 39 23 39 20C36 20 33 22 32 26Z"
-              stroke="#246b38"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+        <div className="mx-auto mb-3.5 flex items-center justify-center gap-3">
+          <span className="h-px w-8 bg-[#c4a259]/70" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#183c2a] text-[#e7d093] shadow-sm">
+            <svg
+              viewBox="0 0 32 32"
+              className="h-6 w-6"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+            >
+              <path
+                d="M6 21C6 12.8 10.5 7.5 16 7.5C21.5 7.5 26 12.8 26 21H6Z"
+                stroke="currentColor"
+                strokeWidth="1.75"
+              />
+              <path d="M16 7.5V21M11 10.5V21M21 10.5V21M4 21H28M7 25H25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              <path
+                d="M16 19.5V14M16 16.5C13.8 16.5 12.5 15 12.5 13.3C14.2 13.3 15.6 14.6 16 16.5ZM16 15.5C18.2 15.5 19.5 14 19.5 12.3C17.8 12.3 16.4 13.6 16 15.5Z"
+                stroke="#8ce0ab"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+          <span className="h-px w-8 bg-[#c4a259]/70" />
         </div>
 
-        <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-[#4a2e16]">
+        <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#18241d] [text-wrap:balance]">
           Co-Op Sky Greenhouse
         </h1>
-        <p className="mt-2 text-sm sm:text-base font-medium text-[#6e4b2a]">
-          Plant luminous sky crops, brew Sky Jam, summon flying pets, trade with Maya, and expand your floating island.
+        <p className="mx-auto mt-2 max-w-md text-xs sm:text-sm font-medium leading-relaxed text-[#53635a]">
+          Cultivate luminous sky crops, press artisan Sky Jam, summon companion flyers, trade with Maya, and expand your floating sanctuary.
         </p>
       </div>
 
-      {/* Bottom CTA & clean controls bar leaving center 3D scene open */}
+      {/* Bottom primary entry dock leaving center 3D conservatory open */}
       <div
-        className="pointer-events-auto mb-2 flex flex-col items-center gap-3 rounded-2xl px-7 py-5 shadow-2xl"
+        className="pointer-events-auto mb-1 flex flex-col items-center gap-3 rounded-2xl px-7 py-4.5"
         style={{
-          backgroundColor: 'rgba(255, 248, 231, 0.94)',
-          border: '3px solid #8b5a2b',
-          boxShadow: '0 16px 36px rgba(45, 28, 12, 0.25)',
+          backgroundColor: 'rgba(250, 248, 243, 0.94)',
+          border: '1px solid rgba(24, 36, 29, 0.14)',
+          boxShadow: '0 16px 40px rgba(17, 29, 23, 0.18)',
         }}
       >
-        <button
-          type="button"
-          data-start="true"
-          onClick={onStart}
-          className="font-display cursor-pointer rounded-xl px-9 py-3.5 text-xl font-bold text-white transition-transform hover:scale-[1.03] active:scale-[0.98]"
-          style={{
-            backgroundColor: '#379c56',
-            border: '2px solid #226638',
-            boxShadow: '0 4px 0 #226638',
-          }}
-        >
-          Enter Greenhouse
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            data-start="true"
+            onClick={onStart}
+            className="cursor-pointer rounded-xl bg-[#1d6342] px-9 py-3 text-base font-semibold tracking-wide text-[#fbf9f4] shadow-sm transition-all hover:bg-[#175035] hover:-translate-y-0.5 active:translate-y-0"
+          >
+            Enter Greenhouse
+          </button>
+          <button
+            type="button"
+            onClick={() => setStudioView('setup')}
+            className="cursor-pointer rounded-xl border border-[#18241d]/20 bg-[#efe9da] px-5 py-3 text-sm font-semibold text-[#18241d] shadow-sm transition-all hover:bg-[#e5decb]"
+          >
+            Roblox Studio &amp; Rojo Pack
+          </button>
+          <button
+            type="button"
+            onClick={() => setStudioView('catalog')}
+            className="cursor-pointer rounded-xl border border-[#c4a259]/50 bg-[#162820] px-5 py-3 text-sm font-semibold text-[#e7d093] shadow-sm transition-all hover:bg-[#1e352b]"
+          >
+            All Items &amp; Pets (Roblox Look)
+          </button>
+        </div>
 
-        <div className="text-xs sm:text-sm font-semibold text-[#6e4b2a] text-center">
-          WASD Move · Click Plots &amp; Stalls · E Interact · Space Jump · Drag Orbit · P Pause
+        <div className="text-[11px] sm:text-xs font-medium tracking-wide text-[#53635a] text-center">
+          WASD Move &nbsp;·&nbsp; Click Plots &amp; Stalls &nbsp;·&nbsp; E Interact &nbsp;·&nbsp; Space Jump &nbsp;·&nbsp; Drag Orbit &nbsp;·&nbsp; P Pause
         </div>
       </div>
+
+      {studioView && <StudioExportModal initialView={studioView} onClose={() => setStudioView(null)} />}
     </div>
   );
 };
