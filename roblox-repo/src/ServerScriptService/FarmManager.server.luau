@@ -289,7 +289,7 @@ local function ensureIsland()
 
 	buildDecorPart("UnderCliffUpper", Vector3.new(GameConfig.World.islandSize - 12, 8, GameConfig.World.islandSize - 12),
 		CFrame.new(0, topY - 12, 0), GameConfig.Visual.stoneDark,
-		Enum.Material.Slate, decor, nil, false)
+		Enum.Material.Basalt, decor, nil, false)
 	buildDecorPart("UnderCliffLower", Vector3.new(GameConfig.World.islandSize - 40, 8, GameConfig.World.islandSize - 40),
 		CFrame.new(0, topY - 20, 0), GameConfig.Visual.soilDark,
 		Enum.Material.Slate, decor, nil, false)
@@ -302,17 +302,20 @@ local function ensureIsland()
 	local lowerShelfOffset = (GameConfig.World.islandSize - 40) / 2 + 4
 	local lowerShelfSpan = GameConfig.World.islandSize - 52
 	for _, side in ipairs({ -1, 1 }) do
+		local upperColor = if side == 1 then GameConfig.Visual.stoneDark else GameConfig.Visual.stone
+		local lowerColor = if side == 1 then GameConfig.Visual.soilDark else GameConfig.Visual.stoneDark
+		local stagger = side * 1.25
 		buildDecorPart("UpperBasaltShelf", Vector3.new(8, 0.8, upperShelfSpan),
-			CFrame.new(side * upperShelfOffset, upperShelfY, 0), GameConfig.Visual.stoneDark,
+			CFrame.new(side * upperShelfOffset, upperShelfY + side * 0.08, stagger), upperColor,
 			Enum.Material.Basalt, decor, nil, false)
 		buildDecorPart("UpperBasaltShelf", Vector3.new(upperShelfSpan, 0.8, 8),
-			CFrame.new(0, upperShelfY, side * upperShelfOffset), GameConfig.Visual.stoneDark,
+			CFrame.new(-stagger, upperShelfY - side * 0.08, side * upperShelfOffset), upperColor,
 			Enum.Material.Basalt, decor, nil, false)
 		buildDecorPart("LowerSlateShelf", Vector3.new(8, 0.65, lowerShelfSpan),
-			CFrame.new(side * lowerShelfOffset, lowerShelfY, 0), GameConfig.Visual.soilDark,
+			CFrame.new(side * lowerShelfOffset, lowerShelfY - side * 0.08, -stagger), lowerColor,
 			Enum.Material.Slate, decor, nil, false)
 		buildDecorPart("LowerSlateShelf", Vector3.new(lowerShelfSpan, 0.65, 8),
-			CFrame.new(0, lowerShelfY, side * lowerShelfOffset), GameConfig.Visual.soilDark,
+			CFrame.new(stagger, lowerShelfY + side * 0.08, side * lowerShelfOffset), lowerColor,
 			Enum.Material.Slate, decor, nil, false)
 	end
 
