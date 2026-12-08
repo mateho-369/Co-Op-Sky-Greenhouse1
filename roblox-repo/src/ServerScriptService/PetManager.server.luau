@@ -206,18 +206,12 @@ local function buildDragonRig(model: Model, petKey: string, b: number, w: number
 	nasalTip.CastShadow = false
 	nasalTip.Parent = model
 
-	-- Hinged Snarling Lower Jaw + Glowing Throat Maw Core
+	-- Hinged Snarling Lower Jaw + Static Throat Accent
 	SculptUtil.makeOrganicPart(model, "LowerJaw", Vector3.new(b * 0.46, b * 0.22, b * 0.84),
 		CFrame.new(0, hY - b * 0.30, hZ - b * 0.66) * CFrame.Angles(math.rad(16), 0, 0),
 		darkShade, scaleMat, Enum.MeshType.Sphere, nil)
-	local maw = SculptUtil.makeOrganicPart(model, "MawEmber", Vector3.new(b * 0.36, b * 0.16, b * 0.42),
+	SculptUtil.makeOrganicPart(model, "MawEmber", Vector3.new(b * 0.36, b * 0.16, b * 0.42),
 		CFrame.new(0, hY - b * 0.18, hZ - b * 0.58), accentCol, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
-	local headLight = Instance.new("PointLight")
-	headLight.Color = accentCol
-	headLight.Brightness = 1.5
-	headLight.Range = 10
-	headLight.Shadows = false
-	headLight.Parent = maw
 
 	for _, sx in ipairs({ -1, 1 }) do
 		-- Zygomatic Cheek Armor & Side Ear Frills
@@ -288,7 +282,7 @@ local function buildDragonRig(model: Model, petKey: string, b: number, w: number
 		end
 	end
 
-	-- 6. Ascended Hollow Halo Crown (Segmented Arc) + Particle Aura + Rim Highlight
+	-- 6. Ascended Hollow Halo Crown (Segmented Arc) + Static Rim Highlight
 	if isAscended then
 		for hIdx = 1, 10 do
 			local ang = (hIdx - 1) * (math.pi * 2 / 10)
@@ -300,16 +294,6 @@ local function buildDragonRig(model: Model, petKey: string, b: number, w: number
 				accentCol, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
 		end
 	end
-
-	local em = Instance.new("ParticleEmitter")
-	em.Name = "DragonEmbers"
-	em.Color = ColorSequence.new(accentCol, wingCol)
-	em.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.24), NumberSequenceKeypoint.new(1, 0) })
-	em.Rate = if petKey == "void_dragon" then 20 else 12
-	em.Lifetime = NumberRange.new(0.6, 1.15)
-	em.Speed = NumberRange.new(1.5, 3.2)
-	em.LightEmission = 0.88
-	em.Parent = ribcage
 
 	-- 7. Articulated 2-Joint Phalanx Wings with True Watertight 3D Bat-Webbing Triangles
 	local wings: { WingAssembly } = {}
@@ -562,22 +546,6 @@ local function buildCompanionRig(model: Model, petKey: string, species: string, 
 				accentCol, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
 		end
 	end
-
-	local glow = Instance.new("PointLight")
-	glow.Color = accentCol
-	glow.Brightness = 1.25
-	glow.Range = 10
-	glow.Shadows = false
-	glow.Parent = torso
-
-	local em = Instance.new("ParticleEmitter")
-	em.Color = ColorSequence.new(accentCol, wingCol)
-	em.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(1, 0) })
-	em.Rate = if species == "phoenix" then 22 else 10
-	em.Lifetime = NumberRange.new(0.55, 1.05)
-	em.Speed = NumberRange.new(1.2, 2.8)
-	em.LightEmission = 0.88
-	em.Parent = torso
 
 	-- Watertight Triangular Butterfly Wings (Fairy) or Swept Layered Feather Pinions
 	local wings: { WingAssembly } = {}
