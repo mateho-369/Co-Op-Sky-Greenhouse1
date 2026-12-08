@@ -99,35 +99,38 @@ GameConfig.World = {
 	villaRingRadius = 220,
 }
 
-GameConfig.Visual = {
-	-- Studio Botanical Conservatory Palette (rich, cohesive, front-page finish)
-	grass = Color3.fromRGB(78, 168, 93),
-	grassDark = Color3.fromRGB(58, 134, 72),
+-- Single canonical art-direction palette. Visual remains a compatibility view;
+-- all base material colors are sourced from Palette rather than repeated here.
+GameConfig.Palette = {
+	forestGreen = Color3.fromRGB(78, 168, 93),
+	forestGreenDeep = Color3.fromRGB(58, 134, 72),
+	slate = Color3.fromRGB(130, 138, 146),
+	berry = Color3.fromRGB(200, 55, 115),
+	ivory = Color3.fromRGB(250, 248, 243),
+	warmGold = Color3.fromRGB(214, 168, 78),
 	soil = Color3.fromRGB(82, 54, 34),
 	soilDark = Color3.fromRGB(48, 30, 18),
 	wood = Color3.fromRGB(142, 92, 52),
 	woodDark = Color3.fromRGB(92, 56, 30),
-	cream = Color3.fromRGB(250, 248, 243),
-	cloud = Color3.fromRGB(246, 249, 253),
-	blush = Color3.fromRGB(156, 76, 99),
-	gold = Color3.fromRGB(214, 168, 78),
-	-- Glass / greenhouse
+	cloudIvory = Color3.fromRGB(246, 249, 253),
 	glass = Color3.fromRGB(195, 236, 252),
 	glassTint = Color3.fromRGB(165, 222, 246),
-	-- Stone / path
 	stone = Color3.fromRGB(205, 210, 214),
-	stoneDark = Color3.fromRGB(130, 138, 146),
-	-- Nature decor
 	leaf = Color3.fromRGB(68, 156, 84),
 	leafDark = Color3.fromRGB(44, 114, 62),
 	bark = Color3.fromRGB(102, 68, 42),
 	flowerPink = Color3.fromRGB(242, 136, 169),
 	flowerYellow = Color3.fromRGB(246, 210, 101),
-	flowerWhite = Color3.fromRGB(252, 250, 244),
-	-- Metal / architectural ironwork
+	flowerIvory = Color3.fromRGB(252, 250, 244),
 	metal = Color3.fromRGB(172, 182, 190),
 	metalDark = Color3.fromRGB(41, 54, 46),
-	-- Rainbow bridge stripes (refined conservatory spectrum)
+	ink = Color3.fromRGB(20, 34, 26),
+	warmGlow = Color3.fromRGB(255, 224, 165),
+	skyBlue = Color3.fromRGB(115, 186, 248),
+	skyIvory = Color3.fromRGB(208, 232, 252),
+	crystalCyan = Color3.fromRGB(118, 224, 255),
+	crystalViolet = Color3.fromRGB(186, 98, 255),
+	ember = Color3.fromRGB(255, 132, 42),
 	bridge = {
 		Color3.fromRGB(232, 110, 138),
 		Color3.fromRGB(238, 162, 98),
@@ -137,17 +140,86 @@ GameConfig.Visual = {
 		Color3.fromRGB(122, 148, 234),
 		Color3.fromRGB(178, 132, 228),
 	},
-	-- Lighting (warm sunlit botanical midday)
+	fogBlue = Color3.fromRGB(190, 224, 248),
+	ambientBlueGray = Color3.fromRGB(132, 146, 162),
+	outdoorBlueGray = Color3.fromRGB(124, 142, 162),
+	sunlitIvory = Color3.fromRGB(255, 238, 205),
+	warmCorrection = Color3.fromRGB(255, 248, 238),
+	atmosphereBlue = Color3.fromRGB(205, 228, 252),
+	atmosphereWarm = Color3.fromRGB(255, 234, 212),
+}
+
+GameConfig.Visual = {
+	-- Compatibility aliases for existing visual builders.
+	grass = GameConfig.Palette.forestGreen,
+	grassDark = GameConfig.Palette.forestGreenDeep,
+	soil = GameConfig.Palette.soil,
+	soilDark = GameConfig.Palette.soilDark,
+	wood = GameConfig.Palette.wood,
+	woodDark = GameConfig.Palette.woodDark,
+	cream = GameConfig.Palette.ivory,
+	cloud = GameConfig.Palette.cloudIvory,
+	blush = GameConfig.Palette.berry,
+	gold = GameConfig.Palette.warmGold,
+	glass = GameConfig.Palette.glass,
+	glassTint = GameConfig.Palette.glassTint,
+	stone = GameConfig.Palette.stone,
+	stoneDark = GameConfig.Palette.slate,
+	leaf = GameConfig.Palette.leaf,
+	leafDark = GameConfig.Palette.leafDark,
+	bark = GameConfig.Palette.bark,
+	flowerPink = GameConfig.Palette.flowerPink,
+	flowerYellow = GameConfig.Palette.flowerYellow,
+	flowerWhite = GameConfig.Palette.flowerIvory,
+	metal = GameConfig.Palette.metal,
+	metalDark = GameConfig.Palette.metalDark,
+	bridge = GameConfig.Palette.bridge,
+	-- Shared warm-glasshouse daylight baseline. Weather variants are applied
+	-- from this profile by WeatherVisuals; no separate lighting baseline exists.
 	lighting = {
 		brightness = 2.75,
-		ambient = Color3.fromRGB(132, 146, 162),
-		outdoorAmbient = Color3.fromRGB(124, 142, 162),
-		colorShiftTop = Color3.fromRGB(255, 238, 205),
+		clockTime = 14,
+		geographicLatitude = 38,
+		shadowSoftness = 0.25,
+		environmentDiffuseScale = 0.72,
+		environmentSpecularScale = 0.85,
+		globalShadows = true,
+		fogColor = GameConfig.Palette.fogBlue,
+		fogEnd = 1400,
+		ambient = GameConfig.Palette.ambientBlueGray,
+		outdoorAmbient = GameConfig.Palette.outdoorBlueGray,
+		colorShiftTop = GameConfig.Palette.sunlitIvory,
+		sky = {
+			sunAngularSize = 14,
+			moonAngularSize = 8,
+			starCount = 2400,
+		},
+		bloom = { intensity = 0.22, size = 22, threshold = 1.05 },
+		sunRays = { intensity = 0.09, spread = 0.25 },
+		colorCorrection = {
+			brightness = 0.02,
+			contrast = 0.09,
+			saturation = 0.06,
+			tintColor = GameConfig.Palette.warmCorrection,
+		},
+		depthOfField = {
+			farIntensity = 0.06,
+			nearIntensity = 0,
+			focusDistance = 70,
+			inFocusRadius = 80,
+		},
+		atmosphere = {
+			density = 0.22,
+			offset = 0.22,
+			glare = 0.22,
+			haze = 1.35,
+			color = GameConfig.Palette.atmosphereBlue,
+			decay = GameConfig.Palette.atmosphereWarm,
+		},
 	},
-	-- Sky gradient colors
 	sky = {
-		top = Color3.fromRGB(115, 186, 248),
-		bottom = Color3.fromRGB(208, 232, 252),
+		top = GameConfig.Palette.skyBlue,
+		bottom = GameConfig.Palette.skyIvory,
 	},
 }
 
@@ -374,11 +446,12 @@ GameConfig.WeatherMachines = {
 		description = "Restore peaceful sunlit conservatory sky anytime (Free).",
 		cost = 0,
 		boost = 1,
-		clockTime = 14,
-		brightness = 2.75,
-		ambient = Color3.fromRGB(132, 146, 162),
-		outdoor = Color3.fromRGB(124, 142, 162),
-		fogColor = Color3.fromRGB(190, 224, 248),
+		clockTime = GameConfig.Visual.lighting.clockTime,
+		brightness = GameConfig.Visual.lighting.brightness,
+		ambient = GameConfig.Visual.lighting.ambient,
+		outdoor = GameConfig.Visual.lighting.outdoorAmbient,
+		fogColor = GameConfig.Visual.lighting.fogColor,
+		fogEnd = GameConfig.Visual.lighting.fogEnd,
 	},
 	{
 		key = "SunnyBoost",
@@ -391,6 +464,7 @@ GameConfig.WeatherMachines = {
 		ambient = Color3.fromRGB(164, 156, 128),
 		outdoor = Color3.fromRGB(168, 162, 134),
 		fogColor = Color3.fromRGB(255, 234, 186),
+		fogEnd = 920,
 	},
 	{
 		key = "BubbleRain",
@@ -403,6 +477,7 @@ GameConfig.WeatherMachines = {
 		ambient = Color3.fromRGB(112, 132, 158),
 		outdoor = Color3.fromRGB(108, 128, 156),
 		fogColor = Color3.fromRGB(162, 192, 222),
+		fogEnd = 920,
 	},
 	{
 		key = "RainbowRain",
@@ -415,6 +490,7 @@ GameConfig.WeatherMachines = {
 		ambient = Color3.fromRGB(154, 136, 168),
 		outdoor = Color3.fromRGB(148, 136, 168),
 		fogColor = Color3.fromRGB(224, 188, 228),
+		fogEnd = 920,
 	},
 	{
 		key = "Starfall",
@@ -427,6 +503,7 @@ GameConfig.WeatherMachines = {
 		ambient = Color3.fromRGB(84, 96, 146),
 		outdoor = Color3.fromRGB(74, 88, 138),
 		fogColor = Color3.fromRGB(36, 44, 82),
+		fogEnd = 920,
 	},
 	{
 		key = "GalaxyRain",
@@ -439,6 +516,7 @@ GameConfig.WeatherMachines = {
 		ambient = Color3.fromRGB(108, 86, 156),
 		outdoor = Color3.fromRGB(98, 78, 148),
 		fogColor = Color3.fromRGB(58, 42, 98),
+		fogEnd = 920,
 	},
 	{
 		key = "GoldenStarfall",
@@ -451,6 +529,7 @@ GameConfig.WeatherMachines = {
 		ambient = Color3.fromRGB(168, 132, 92),
 		outdoor = Color3.fromRGB(164, 124, 86),
 		fogColor = Color3.fromRGB(246, 192, 128),
+		fogEnd = 920,
 	},
 	{
 		key = "CosmicStorm",
@@ -462,6 +541,7 @@ GameConfig.WeatherMachines = {
 		brightness = 2.15,
 		ambient = Color3.fromRGB(128, 96, 168),
 		outdoor = Color3.fromRGB(118, 92, 164),
+		fogEnd = 920,
 		fogColor = Color3.fromRGB(82, 56, 126),
 	},
 }
@@ -883,8 +963,8 @@ GameConfig.PetTypes = {
 		species = "dragon",
 		rarity = "Epic",
 		icon = "🐉",
-		bodyColor = Color3.fromRGB(216, 62, 54),
-		wingColor = Color3.fromRGB(128, 32, 28),
+		bodyColor = Color3.fromRGB(207, 55, 115),
+		wingColor = Color3.fromRGB(248, 105, 170),
 		accentColor = Color3.fromRGB(255, 198, 72),
 		wingSize = 7.6,
 		bodySize = 3.1,

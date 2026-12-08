@@ -24,22 +24,22 @@ local ClientAudio   = require(ReplicatedStorage:WaitForChild("Modules"):WaitForC
 -- ── Design System ────────────────────────────────────────────────────────────
 
 local THEME = {
-	slate        = Color3.fromRGB(16, 24, 21),
+	slate        = GameConfig.Palette.ink,
 	slateCard    = Color3.fromRGB(26, 40, 34),
 	slateHover   = Color3.fromRGB(36, 54, 46),
-	cream        = Color3.fromRGB(247, 245, 239),
+	cream        = GameConfig.Palette.ivory,
 	white        = Color3.fromRGB(255, 255, 255),
 	sageTint     = Color3.fromRGB(236, 242, 234),
 	mintActive   = Color3.fromRGB(222, 244, 229),
-	ink          = Color3.fromRGB(20, 32, 25),
+	ink          = GameConfig.Palette.ink,
 	mutedInk     = Color3.fromRGB(88, 102, 94),
-	emerald      = Color3.fromRGB(28, 104, 68),
-	gold         = Color3.fromRGB(220, 174, 76),
-	goldText     = Color3.fromRGB(156, 112, 24),
-	crimson      = Color3.fromRGB(194, 62, 68),
+	emerald      = GameConfig.Palette.forestGreenDeep,
+	gold         = GameConfig.Palette.warmGold,
+	goldText     = Color3.fromRGB(112, 78, 18),
+	crimson      = GameConfig.Palette.berry,
 	sky          = Color3.fromRGB(54, 132, 192),
 	purple       = Color3.fromRGB(128, 84, 194),
-	amber        = Color3.fromRGB(206, 116, 42),
+	amber        = GameConfig.Palette.ember,
 	hairline     = Color3.fromRGB(214, 220, 210),
 	disabledBg   = Color3.fromRGB(168, 174, 170),
 }
@@ -388,7 +388,14 @@ local function updateUIScale()
 	local camera = Workspace.CurrentCamera
 	if not camera then return end
 	local viewport = camera.ViewportSize
-	uiScale.Scale = math.clamp(math.min(viewport.X / 1100, viewport.Y / 680), 0.72, 1.05)
+	if viewport.X < 620 then
+		-- Preserve readable type and touch targets; compact layouts below adapt by reflowing.
+		uiScale.Scale = 0.9
+	elseif viewport.X < 900 then
+		uiScale.Scale = 0.88
+	else
+		uiScale.Scale = math.clamp(math.min(viewport.X / 1100, viewport.Y / 680), 0.88, 1.05)
+	end
 end
 local function bindViewportCamera()
 	if viewportConnection then viewportConnection:Disconnect() end
@@ -433,11 +440,11 @@ end
 local coinsLbl   = makeMetricLabel("🪙 0", Color3.fromRGB(255, 218, 108), 1)
 makeDivider(topTelemetry, 2, 20)
 local gemsLbl    = makeMetricLabel("💎 0", Color3.fromRGB(130, 212, 255), 3)
-makeDivider(topTelemetry, 4, 20)
+local beforeRebirthDivider = makeDivider(topTelemetry, 4, 20)
 local rebirthLbl = makeMetricLabel("✨ x1.00", Color3.fromRGB(214, 178, 255), 5)
-makeDivider(topTelemetry, 6, 20)
+local afterRebirthDivider = makeDivider(topTelemetry, 6, 20)
 local cratesLbl  = makeMetricLabel("📦 0/6", THEME.cream, 7)
-makeDivider(topTelemetry, 8, 20)
+local beforeSeedDivider = makeDivider(topTelemetry, 8, 20)
 local seedChip   = makeMetricLabel("🌱 No Seed", Color3.fromRGB(168, 240, 184), 9)
 
 local comboBadge = makeLabel(topTelemetry, "", UDim2.new(0, 0, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(255, 240, 215), 12, Enum.Font.GothamBold)
@@ -470,6 +477,16 @@ Instance.new("UICorner", partyBadge).CornerRadius = UDim.new(0, 8)
 local pbPad = Instance.new("UIPadding", partyBadge)
 pbPad.PaddingLeft = UDim.new(0, 7); pbPad.PaddingRight = UDim.new(0, 7)
 
+-- Keep the coin and gem balances visible on narrow screens; restore the full
+-- capsule on wider devices without shrinking text below a readable size.
+local compactTelemetryElements: { GuiObject } = {
+	beforeRebirthDivider,
+	rebirthLbl,
+	afterRebirthDivider,
+	cratesLbl,
+	beforeSeedDivider,
+	seedChip,
+}
 local coinsScale = Instance.new("UIScale", coinsLbl)
 coinsScale.Scale = 1
 local displayedCoins = 0
@@ -587,6 +604,13 @@ local dockPad = Instance.new("UIPadding", botBar)
 dockPad.PaddingLeft = UDim.new(0, 8)
 dockPad.PaddingRight = UDim.new(0, 8)
 
+local dockGrid = Instance.new("UIGridLayout")
+dockGrid.FillDirection = Enum.FillDirection.Horizontal
+dockGrid.FillDirectionMaxCells = 4
+dockGrid.SortOrder = Enum.SortOrder.LayoutOrder
+dockGrid.CellSize = UDim2.fromOffset(76, 50)
+dockGrid.CellPadding = UDim2.fromOffset(6, 6)
+
 local function makeDockBtn(text: string, order: number, w: number?, accent: Color3?): TextButton
 	local b = makeButton(
 		botBar, text,
@@ -606,7 +630,7 @@ local bossBtn    = makeDockBtn("⚔ Boss", 4, 82, Color3.fromRGB(98, 38, 48))
 local petBtn     = makeDockBtn("🐉 Pets", 5, 82)
 local worldBtn   = makeDockBtn("🌍 World", 6, 86, THEME.emerald)
 local tradeBtn   = makeDockBtn("🤝 Trade", 7, 86)
-makeDivider(botBar, 8, 28)
+local dockDivider = makeDivider(botBar, 8, 28)
 local inviteBtn  = makeDockBtn("✉ Invite", 9, 80, Color3.fromRGB(40, 68, 54))
 
 local dockModalMap: { [string]: TextButton } = {
@@ -627,7 +651,7 @@ local dockModalMap: { [string]: TextButton } = {
 
 local sideMenu = makeFrame(
 	gui,
-	UDim2.new(0, 214, 0, 198),
+	UDim2.new(0, 214, 0, 292),
 	UDim2.new(1, -14, 0, 62),
 	THEME.slate, 0.05, 14,
 	THEME.gold, 1.4, 0.35
@@ -648,11 +672,17 @@ sidePad.PaddingRight = UDim.new(0, 10)
 local teamMenuBtn  = makeButton(sideMenu, "👥 Team Guide",     UDim2.new(1, 0, 0, 38), UDim2.new(), THEME.slateCard, THEME.cream, 14, 9, THEME.gold)
 local privatBtn    = makeButton(sideMenu, "🏝 Private Island", UDim2.new(1, 0, 0, 38), UDim2.new(), THEME.slateCard, THEME.cream, 14, 9, THEME.gold)
 local muteBtn      = makeButton(sideMenu, "🔊 Sound: On",     UDim2.new(1, 0, 0, 38), UDim2.new(), THEME.slateCard, THEME.cream, 14, 9, THEME.gold)
+local storyMenuBtn = makeButton(sideMenu, "📖 Sky Chronicle", UDim2.new(1, 0, 0, 38), UDim2.new(), THEME.slateCard, THEME.cream, 14, 9, THEME.gold)
+local hideHudMenuBtn = makeButton(sideMenu, "👁 Hide HUD", UDim2.new(1, 0, 0, 38), UDim2.new(), THEME.slateCard, THEME.cream, 14, 9, THEME.gold)
 local closeMenuBtn = makeButton(sideMenu, "✕ Close Menu",     UDim2.new(1, 0, 0, 38), UDim2.new(), THEME.crimson, THEME.white, 14, 9)
 teamMenuBtn.LayoutOrder = 1; teamMenuBtn.ZIndex = 21
 privatBtn.LayoutOrder = 2; privatBtn.ZIndex = 21
 muteBtn.LayoutOrder   = 3; muteBtn.ZIndex   = 21
-closeMenuBtn.LayoutOrder = 4; closeMenuBtn.ZIndex = 21
+storyMenuBtn.LayoutOrder = 4; storyMenuBtn.ZIndex = 21
+storyMenuBtn.Visible = false
+hideHudMenuBtn.LayoutOrder = 5; hideHudMenuBtn.ZIndex = 21
+hideHudMenuBtn.Visible = false
+closeMenuBtn.LayoutOrder = 6; closeMenuBtn.ZIndex = 21
 
 -- ── Modal Overlay ────────────────────────────────────────────────────────────
 
@@ -710,13 +740,27 @@ closeBtn.ZIndex = 13
 local subTabBar = makeFrame(panel, UDim2.new(1, -24, 0, 42), UDim2.new(0, 12, 0, 66), THEME.sageTint, 0, 10, THEME.hairline, 1, 0)
 subTabBar.Visible = false
 subTabBar.ZIndex = 12
+subTabBar.ClipsDescendants = true
 
-local subTabLayout = Instance.new("UIListLayout", subTabBar)
+local subTabScroll = Instance.new("ScrollingFrame")
+subTabScroll.Size = UDim2.fromScale(1, 1)
+subTabScroll.BackgroundTransparency = 1
+subTabScroll.BorderSizePixel = 0
+subTabScroll.CanvasSize = UDim2.new(0, 0, 1, 0)
+subTabScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
+subTabScroll.ScrollingDirection = Enum.ScrollingDirection.X
+subTabScroll.ScrollBarThickness = 0
+subTabScroll.ScrollingEnabled = true
+subTabScroll.Active = true
+subTabScroll.ZIndex = 12
+subTabScroll.Parent = subTabBar
+
+local subTabLayout = Instance.new("UIListLayout", subTabScroll)
 subTabLayout.FillDirection = Enum.FillDirection.Horizontal
 subTabLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 subTabLayout.SortOrder = Enum.SortOrder.LayoutOrder
 subTabLayout.Padding = UDim.new(0, 5)
-local subTabPad = Instance.new("UIPadding", subTabBar)
+local subTabPad = Instance.new("UIPadding", subTabScroll)
 subTabPad.PaddingLeft = UDim.new(0, 6)
 subTabPad.PaddingRight = UDim.new(0, 6)
 
@@ -822,6 +866,137 @@ toastStroke.Transparency = 0.3
 toastStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 toastLbl.Visible = false
 toastLbl.ZIndex  = 30
+
+local function updateResponsiveLayout()
+	local camera = Workspace.CurrentCamera
+	if not camera then return end
+	local viewport = camera.ViewportSize
+	local compact = viewport.X < 620
+	local narrow = viewport.X < 360
+
+	for _, element in ipairs(compactTelemetryElements) do
+		if compact and element.Parent == topTelemetry then
+			element.Parent = nil
+		elseif not compact and element.Parent == nil then
+			element.Parent = topTelemetry
+		end
+	end
+
+	-- Reduce the upper-right action cluster to clear, labeled-by-icon touch targets.
+	storeTopBtn.Visible = true
+	giftsTopBtn.Visible = true
+	storyBtn.Visible = not compact
+	hideHudBtn.Visible = not compact
+	quickMuteBtn.Visible = not compact
+	menuBtn.Visible = true
+	if compact then
+		local actionWidth = if narrow then 36 else 42
+		local actionHeight = if narrow then 32 else 36
+		for _, entry in ipairs({
+			{ button = storeTopBtn, text = "💎" },
+			{ button = giftsTopBtn, text = "🎁" },
+			{ button = menuBtn, text = "☰" },
+		}) do
+			entry.button.Size = UDim2.fromOffset(actionWidth, actionHeight)
+			entry.button.Text = entry.text
+			entry.button.TextSize = 16
+		end
+		actLayout.Padding = UDim.new(0, if narrow then 4 else 5)
+		actPad.PaddingLeft = UDim.new(0, if narrow then 6 else 8)
+		actPad.PaddingRight = UDim.new(0, if narrow then 6 else 8)
+	else
+		storeTopBtn.Size = UDim2.fromOffset(82, 32); storeTopBtn.Text = "💎 Store"; storeTopBtn.TextSize = 13
+		giftsTopBtn.Size = UDim2.fromOffset(82, 32); giftsTopBtn.Text = "🎁 Gifts"; giftsTopBtn.TextSize = 13
+		storyBtn.Size = UDim2.fromOffset(80, 32); storyBtn.TextSize = 13
+		hideHudBtn.Size = UDim2.fromOffset(68, 32); hideHudBtn.Text = "👁 HUD"; hideHudBtn.TextSize = 13
+		quickMuteBtn.Size = UDim2.fromOffset(34, 32); quickMuteBtn.Text = "🔊"; quickMuteBtn.TextSize = 14
+		menuBtn.Size = UDim2.fromOffset(78, 32); menuBtn.Text = "☰ Menu"; menuBtn.TextSize = 13
+		actLayout.Padding = UDim.new(0, 6)
+		actPad.PaddingLeft = UDim.new(0, 8)
+		actPad.PaddingRight = UDim.new(0, 8)
+	end
+
+	storyMenuBtn.Visible = compact
+	hideHudMenuBtn.Visible = compact
+	sideMenu.Size = UDim2.fromOffset(214, if compact then 292 else 198)
+
+	-- A two-row dock keeps every primary action thumb-reachable on phones.
+	local dockButtons = {
+		{ button = seedsBtn, wideText = "🌱 Seeds", compactText = "Seed", wideWidth = 84 },
+		{ button = upgradeBtn, wideText = "⚒ Pro Gear", compactText = "Gear", wideWidth = 98 },
+		{ button = forgeBtn, wideText = "⛏ Mine/Forge", compactText = "Mine", wideWidth = 112 },
+		{ button = bossBtn, wideText = "⚔ Boss", compactText = "Boss", wideWidth = 82 },
+		{ button = petBtn, wideText = "🐉 Pets", compactText = "Pets", wideWidth = 82 },
+		{ button = worldBtn, wideText = "🌍 World", compactText = "World", wideWidth = 86 },
+		{ button = tradeBtn, wideText = "🤝 Trade", compactText = "Trade", wideWidth = 86 },
+		{ button = inviteBtn, wideText = "✉ Invite", compactText = "Invite", wideWidth = 80 },
+	}
+	if compact then
+		dockLayout.Parent = nil
+		dockDivider.Parent = nil
+		dockGrid.Parent = botBar
+		botBar.AutomaticSize = Enum.AutomaticSize.None
+		botBar.Size = UDim2.fromOffset(338, 106)
+		for _, entry in ipairs(dockButtons) do
+			entry.button.Size = UDim2.fromOffset(76, 50)
+			entry.button.Text = entry.compactText
+			entry.button.TextSize = 12
+		end
+	else
+		dockGrid.Parent = nil
+		dockLayout.Parent = botBar
+		dockDivider.Parent = botBar
+		botBar.AutomaticSize = Enum.AutomaticSize.X
+		botBar.Size = UDim2.new(0, 0, 0, 56)
+		for _, entry in ipairs(dockButtons) do
+			entry.button.Size = UDim2.fromOffset(entry.wideWidth, 42)
+			entry.button.Text = entry.wideText
+			entry.button.TextSize = 13
+		end
+	end
+
+	panelLimit.MinSize = if compact then Vector2.new(340, 300) elseif viewport.X < 900 then Vector2.new(420, 340) else Vector2.new(500, 380)
+	panelLimit.MaxSize = Vector2.new(800, 580)
+	headerBalLbl.Visible = not compact
+	titleLbl.Size = if compact then UDim2.new(1, -64, 1, 0) else UDim2.new(0.56, 0, 1, 0)
+	titleLbl.TextSize = if compact then 17 else 20
+	bossHudBar.Size = if compact then UDim2.new(1, -28, 0, 44) else UDim2.new(0, 340, 0, 44)
+	bossHudBar.Position = UDim2.new(0.5, 0, 0, if compact then 62 else 12)
+
+	if compact then
+		guideBanner.AutomaticSize = Enum.AutomaticSize.None
+		guideBanner.Size = UDim2.new(1, -28, 0, 48)
+		guideLbl.AutomaticSize = Enum.AutomaticSize.None
+		guideLbl.Size = UDim2.new(1, -24, 1, 0)
+		guideLbl.TextWrapped = true
+		guideLbl.TextSize = 12
+		toastLbl.Size = UDim2.new(1, -24, 0, 48)
+		toastLbl.TextSize = 14
+		toastLbl.Position = UDim2.new(0.5, 0, 0, 64)
+	else
+		guideBanner.AutomaticSize = Enum.AutomaticSize.X
+		guideBanner.Size = UDim2.new(0, 0, 0, 32)
+		guideLbl.AutomaticSize = Enum.AutomaticSize.X
+		guideLbl.Size = UDim2.new(0, 0, 1, 0)
+		guideLbl.TextWrapped = false
+		guideLbl.TextSize = 13
+		toastLbl.Size = UDim2.new(0, 440, 0, 42)
+		toastLbl.TextSize = 15
+		toastLbl.Position = UDim2.new(0.5, 0, 0, 66)
+	end
+end
+
+local responsiveConnection: RBXScriptConnection? = nil
+local function bindResponsiveCamera()
+	if responsiveConnection then responsiveConnection:Disconnect() end
+	updateResponsiveLayout()
+	local camera = Workspace.CurrentCamera
+	if camera then
+		responsiveConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateResponsiveLayout)
+	end
+end
+bindResponsiveCamera()
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindResponsiveCamera)
 
 local function showToast(msg: string, color: Color3)
 	toastGeneration += 1
@@ -2223,7 +2398,7 @@ do
 		{ key = "visit", label = "🚪 Visit" },
 	}
 	for i, t in ipairs(tabs) do
-		local tb = makeButton(subTabBar, t.label, UDim2.new(1 / #tabs, -5, 0, 30), UDim2.new(), THEME.white, THEME.ink, 11, 8, THEME.hairline)
+		local tb = makeButton(subTabScroll, t.label, UDim2.new(0, 94, 0, 38), UDim2.new(), THEME.white, THEME.ink, 11, 8, THEME.hairline)
 		tb.LayoutOrder = i
 		tb.ZIndex = 13
 		tb.MouseButton1Click:Connect(function()
@@ -2580,6 +2755,10 @@ local function toggleHudVisibility()
 end
 
 hideHudBtn.MouseButton1Click:Connect(toggleHudVisibility)
+hideHudMenuBtn.MouseButton1Click:Connect(function()
+	sideMenu.Visible = false
+	toggleHudVisibility()
+end)
 restoreHudBtn.MouseButton1Click:Connect(toggleHudVisibility)
 
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
@@ -2601,6 +2780,11 @@ bind("ServerBoostUpdated", function(payload: any)
 end)
 
 storyBtn.MouseButton1Click:Connect(function()
+	sideMenu.Visible = false
+	openModal("📖 Sky Chronicle Storyline", "story")
+	buildStory()
+end)
+storyMenuBtn.MouseButton1Click:Connect(function()
 	sideMenu.Visible = false
 	openModal("📖 Sky Chronicle Storyline", "story")
 	buildStory()

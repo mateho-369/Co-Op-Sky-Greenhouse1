@@ -725,15 +725,17 @@ local function ensureMixer()
 			Enum.PartType.Cylinder,
 			upright
 		)
-		part(
+		local jar = part(
 			productName .. "Jar",
-			Vector3.new(0.85, 0.85, 0.85),
-			center + Vector3.new(x, 2.05, 0),
-			if index == 1 then Color3.fromRGB(255, 210, 90) else Color3.fromRGB(240, 140, 180),
+			Vector3.new(1.05, 0.82, 0.82),
+			center + Vector3.new(x, 2.2, 0),
+			if index == 1 then GameConfig.Visual.gold else GameConfig.Visual.blush,
 			Enum.Material.Glass,
-			Enum.PartType.Ball,
-			nil
-		).CanCollide = false
+			Enum.PartType.Cylinder,
+			upright
+		)
+		jar.CanCollide = false
+		jar.Transparency = 0.12
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = productName .. "Prompt"
 		prompt.ActionText = if index == 1 then "Make Sky Jam" else "Bake Star Cake"
@@ -846,6 +848,28 @@ local function ensureCart()
 	tailgate.Parent = cartModel
 	weldPartToBody(tailgate)
 
+	-- Two tinted-glass product jars ride at the outer rear corners, clear of bed slots.
+	for _, jarInfo in ipairs({
+		{ name = "SkyJam", x = -3.0, color = GameConfig.Visual.gold },
+		{ name = "StarCake", x = 3.0, color = GameConfig.Visual.blush },
+	}) do
+		local jar = Instance.new("Part")
+		jar.Name = "CartProductJar_" .. jarInfo.name
+		jar.Shape = Enum.PartType.Cylinder
+		jar.Size = Vector3.new(1.0, 0.82, 0.82)
+		jar.CFrame = body.CFrame * CFrame.new(jarInfo.x, 2.32, 5.28) * CFrame.Angles(0, 0, math.rad(90))
+		jar.Material = Enum.Material.Glass
+		jar.Color = jarInfo.color
+		jar.Transparency = 0.12
+		jar.CanCollide = false
+		jar.CanTouch = false
+		jar.CanQuery = false
+		jar.Anchored = false
+		jar.Massless = true
+		jar.Parent = cartModel
+		weldPartToBody(jar)
+	end
+
 	-- Striped Fabric canopy roof raised to Y = 4.6 for full R15 seated headroom
 	local canopy = Instance.new("Part")
 	canopy.Name = "Canopy"
@@ -868,6 +892,21 @@ local function ensureCart()
 	canopyCenterStripe.Anchored = false
 	canopyCenterStripe.Parent = cartModel
 	weldPartToBody(canopyCenterStripe)
+
+	-- Fine forest-green pinstripes finish the berry-and-ivory market canopy.
+	for _, stripeX in ipairs({ -1.25, 1.25 }) do
+		local pinstripe = Instance.new("Part")
+		pinstripe.Name = "CanopyPinstripe"
+		pinstripe.Size = Vector3.new(0.14, 0.34, 9.04)
+		pinstripe.CFrame = body.CFrame * CFrame.new(stripeX, 4.63, 0)
+		pinstripe.Material = Enum.Material.Fabric
+		pinstripe.Color = GameConfig.Palette.forestGreenDeep
+		pinstripe.CanCollide = false
+		pinstripe.Anchored = false
+		pinstripe.Massless = true
+		pinstripe.Parent = cartModel
+		weldPartToBody(pinstripe)
+	end
 
 	-- Dark-bronze canopy support poles + dual warm front carriage lamps
 	for _, pole in ipairs({

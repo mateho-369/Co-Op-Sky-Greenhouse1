@@ -28,12 +28,12 @@ This project is **100% PC & Roblox Studio ready** (`Rojo` + pre-built `SkyGreenh
 
 ---
 
-## 3. Ready-to-Upload Roblox Icon & 16:9 Thumbnail
-Front-page style PNG assets are already rendered in `roblox-repo/assets/`:
-- **Game Icon (512×512 PNG):** `assets/roblox-game-icon-512.png`
-- **Game Thumbnail (1920×1080 16:9 PNG):** `assets/roblox-thumbnail-16x9.png`
+## 3. Existing Concept Icon & 16:9 Thumbnail — Review Before Upload
+Local candidate PNGs are available in `roblox-repo/assets/`:
+- **Concept game icon (512×512 PNG):** `assets/roblox-game-icon-512.png`
+- **Concept game thumbnail (1920×1080 16:9 PNG):** `assets/roblox-thumbnail-16x9.png`
 
-Upload both under **Creator Dashboard → Your Experience → Places / Overview → Icon & Thumbnails**.
+These are concept illustrations, not verified screenshots from the current Roblox Studio build. Their source/publication rights and runtime fidelity are not verified. A download link does not mean they are approved for publication. Before uploading under **Creator Dashboard → Your Experience → Places / Overview → Icon & Thumbnails**, test the current build in Studio, verify rights and current Dashboard requirements, and obtain the owner's explicit approval.
 
 ---
 

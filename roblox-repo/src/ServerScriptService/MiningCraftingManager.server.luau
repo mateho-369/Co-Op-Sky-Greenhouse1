@@ -137,10 +137,10 @@ local function createOreNode(parent: Instance, id: string, oreKey: string, pos: 
 	end
 
 	local crystals: { BasePart } = {}
-	-- 6 pointed cylindrical + CornerWedgePart pyramidal crystal spires
-	for i = 1, 6 do
-		local ang = baseYaw + (i - 1) * (math.pi / 3) + 0.25
+	-- Five readable crystal spires: one tall focal point and four surrounding shards.
+	for i = 1, 5 do
 		local isCenter = (i == 1)
+		local ang = baseYaw + (if isCenter then math.pi / 4 else (i - 2) * (math.pi / 2)) + 0.25
 		local radius = if isCenter then 0.22 else 1.25
 		local height = if isCenter then 3.8 else (1.9 + (i % 3) * 0.65)
 		local width = if isCenter then 1.22 else 0.84
@@ -156,20 +156,7 @@ local function createOreNode(parent: Instance, id: string, oreKey: string, pos: 
 		end
 	end
 
-	local mist = Instance.new("ParticleEmitter", boulder)
-	mist.Color = ColorSequence.new(oreCfg.color, Color3.new(1, 1, 1))
-	mist.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(1, 0) })
-	mist.Rate = 5
-	mist.Lifetime = NumberRange.new(0.8, 1.5)
-	mist.Speed = NumberRange.new(0.6, 1.6)
-	mist.LightEmission = 0.85
-
-	local seamLight = Instance.new("PointLight")
-	seamLight.Color = oreCfg.color
-	seamLight.Brightness = 1.2
-	seamLight.Range = 13
-	seamLight.Shadows = false
-	seamLight.Parent = boulder
+	-- Crystals remain the static color focal point; avoid per-node lights/emitters.
 	SculptUtil.addRimHighlight(model, oreCfg.color, 0.45)
 
 	local bb = Instance.new("BillboardGui")
@@ -181,7 +168,7 @@ local function createOreNode(parent: Instance, id: string, oreKey: string, pos: 
 
 	local bg = Instance.new("Frame")
 	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = Color3.fromRGB(16, 22, 30)
+	bg.BackgroundColor3 = GameConfig.Palette.ink
 	bg.BackgroundTransparency = 0.14
 	bg.Parent = bb
 	Instance.new("UICorner", bg).CornerRadius = UDim.new(0, 9)
@@ -199,7 +186,7 @@ local function createOreNode(parent: Instance, id: string, oreKey: string, pos: 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.BackgroundTransparency = 1
-	lbl.TextColor3 = Color3.fromRGB(252, 250, 245)
+	lbl.TextColor3 = GameConfig.Visual.cream
 	lbl.Font = Enum.Font.GothamBold
 	lbl.TextSize = 12
 	lbl.ZIndex = 2
@@ -253,7 +240,7 @@ local function buildQuarryWorld()
 	local bridgeLen = 72
 	local bridgeCenter = Vector3.new(-94.5, islandTopY - 0.15, -42)
 	makePart(folder, "QuarryBridgeDeck", Vector3.new(bridgeLen, 0.7, 7.6),
-		CFrame.new(bridgeCenter), Color3.fromRGB(98, 102, 114), Enum.Material.Cobblestone, true)
+		CFrame.new(bridgeCenter), GameConfig.Visual.stoneDark, Enum.Material.Cobblestone, true)
 	for _, zOff in ipairs({ -3.6, 3.6 }) do
 		makePart(folder, "QuarryBridgeCurb", Vector3.new(bridgeLen, 1.0, 0.55),
 			CFrame.new(bridgeCenter + Vector3.new(0, 0.65, zOff)), GameConfig.Visual.stoneDark, Enum.Material.Slate, true)
@@ -263,58 +250,58 @@ local function buildQuarryWorld()
 			makePart(folder, "BridgePost", Vector3.new(0.55, 2.8, 0.55),
 				CFrame.new(x, islandTopY + 1.4, -42 + zOff), GameConfig.Visual.stoneDark, Enum.Material.Slate, true)
 			makePart(folder, "BridgeLantern", Vector3.new(0.7, 0.7, 0.7),
-				CFrame.new(x, islandTopY + 3.0, -42 + zOff), Color3.fromRGB(255, 198, 96), Enum.Material.Neon, false, Enum.PartType.Ball)
+				CFrame.new(x, islandTopY + 3.0, -42 + zOff), GameConfig.Palette.warmGlow, Enum.Material.Neon, false, Enum.PartType.Ball)
 		end
 	end
 
 	-- Main Quarry Floating Island
 	makePart(folder, "QuarryPlatform", Vector3.new(52, 6, 52),
-		CFrame.new(qc), Color3.fromRGB(84, 88, 98), Enum.Material.Slate, true)
+		CFrame.new(qc), GameConfig.Visual.stoneDark, Enum.Material.Slate, true)
 	makePart(folder, "QuarryUnderRock", Vector3.new(42, 6, 42),
 		CFrame.new(qc - Vector3.new(0, 5.5, 0)), Color3.fromRGB(56, 58, 66), Enum.Material.Basalt, false)
 	SculptUtil.buildCrystalSpire(folder, "QuarryCrystalSpire",
 		CFrame.new(qc - Vector3.new(0, 7.5, 0)) * CFrame.Angles(math.rad(180), math.rad(45), 0),
-		6.5, 13.5, Color3.fromRGB(118, 224, 255), Enum.Material.Neon, 0.08)
+		6.5, 13.5, GameConfig.Palette.crystalCyan, Enum.Material.Neon, 0.08)
 
 	-- Blacksmith Crafting Forge & Sculpted Horn Anvil at North-East corner of Quarry
 	local forgePos = Vector3.new(qc.X + 14, topY, qc.Z - 15)
 	makePart(folder, "ForgeFloor", Vector3.new(12, 0.4, 10), CFrame.new(forgePos + Vector3.new(0, 0.2, 0)),
-		Color3.fromRGB(62, 62, 68), Enum.Material.Cobblestone, true)
+		GameConfig.Visual.stoneDark, Enum.Material.Cobblestone, true)
 	makePart(folder, "ForgeHearth", Vector3.new(4.2, 3.4, 3.2), CFrame.new(forgePos + Vector3.new(-2.8, 1.7, -2.5)),
-		Color3.fromRGB(92, 54, 48), Enum.Material.Brick, true)
+		GameConfig.Palette.woodDark, Enum.Material.Brick, true)
 	local hood = Instance.new("WedgePart")
 	hood.Name = "ForgeHood"
 	hood.Size = Vector3.new(4.0, 2.0, 3.0)
 	hood.CFrame = CFrame.new(forgePos + Vector3.new(-2.8, 4.4, -2.5))
-	hood.Color = Color3.fromRGB(54, 44, 46)
+	hood.Color = GameConfig.Palette.metalDark
 	hood.Material = Enum.Material.Metal
 	hood.Anchored = true
 	hood.CanCollide = false
 	hood.Parent = folder
 	makePart(folder, "ForgeChimney", Vector3.new(2.0, 4.4, 2.0), CFrame.new(forgePos + Vector3.new(-2.8, 6.2, -2.5)),
-		Color3.fromRGB(68, 44, 42), Enum.Material.Brick, true)
+		GameConfig.Palette.woodDark, Enum.Material.Brick, true)
 	local embers = makePart(folder, "ForgeEmbers", Vector3.new(2.4, 1.1, 1.4), CFrame.new(forgePos + Vector3.new(-2.8, 1.0, -1.2)),
-		Color3.fromRGB(255, 132, 42), Enum.Material.Neon, false)
+		GameConfig.Palette.ember, Enum.Material.Neon, false)
 	local forgeSparks = Instance.new("ParticleEmitter", embers)
-	forgeSparks.Color = ColorSequence.new(Color3.fromRGB(255, 224, 98), Color3.fromRGB(255, 76, 28))
+	forgeSparks.Color = ColorSequence.new(GameConfig.Palette.warmGlow, GameConfig.Palette.ember)
 	forgeSparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.28), NumberSequenceKeypoint.new(1, 0) })
-	forgeSparks.Rate = 18
+	forgeSparks.Rate = 10
 	forgeSparks.Lifetime = NumberRange.new(0.5, 1.1)
 	forgeSparks.Speed = NumberRange.new(2.2, 4.6)
 	forgeSparks.LightEmission = 0.92
 	local forgeLight = Instance.new("PointLight", embers)
-	forgeLight.Color = Color3.fromRGB(255, 148, 64)
-	forgeLight.Brightness = 1.7
-	forgeLight.Range = 22
+	forgeLight.Color = GameConfig.Palette.ember
+	forgeLight.Brightness = 1.1
+	forgeLight.Range = 14
 	local anvil = makePart(folder, "BlacksmithAnvil", Vector3.new(2.4, 1.2, 1.4),
-		CFrame.new(forgePos + Vector3.new(2.2, 0.6, 0.4)), Color3.fromRGB(40, 44, 52), Enum.Material.Metal, true)
+		CFrame.new(forgePos + Vector3.new(2.2, 0.6, 0.4)), GameConfig.Palette.metalDark, Enum.Material.Metal, true)
 	makePart(folder, "AnvilFace", Vector3.new(2.8, 0.65, 1.3),
-		CFrame.new(forgePos + Vector3.new(2.2, 1.45, 0.4)), Color3.fromRGB(72, 78, 92), Enum.Material.Metal, true)
+		CFrame.new(forgePos + Vector3.new(2.2, 1.45, 0.4)), GameConfig.Visual.stoneDark, Enum.Material.Metal, true)
 	local horn = Instance.new("WedgePart")
 	horn.Name = "AnvilHorn"
 	horn.Size = Vector3.new(1.1, 0.6, 1.4)
 	horn.CFrame = CFrame.new(forgePos + Vector3.new(4.1, 1.45, 0.4)) * CFrame.Angles(0, math.rad(-90), 0)
-	horn.Color = Color3.fromRGB(72, 78, 92)
+	horn.Color = GameConfig.Visual.stoneDark
 	horn.Material = Enum.Material.Metal
 	horn.Anchored = true
 	horn.CanCollide = false
@@ -325,7 +312,7 @@ local function buildQuarryWorld()
 		GameConfig.Visual.woodDark, Enum.Material.WoodPlanks, true, Enum.PartType.Cylinder)
 	makePart(folder, "QuenchWater", Vector3.new(0.2, 1.5, 1.5),
 		CFrame.new(forgePos + Vector3.new(4.5, 1.85, -2.2)) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(96, 198, 255), Enum.Material.Glass, false, Enum.PartType.Cylinder)
+		GameConfig.Palette.glassTint, Enum.Material.Glass, false, Enum.PartType.Cylinder)
 
 	local forgePrompt = Instance.new("ProximityPrompt")
 	forgePrompt.ActionText = "Blacksmith Forge"
@@ -344,7 +331,7 @@ local function buildQuarryWorld()
 	makePart(folder, "QuarrySignPost", Vector3.new(0.6, 4.2, 0.6),
 		CFrame.new(qc.X + 20, topY + 2.1, qc.Z + 8), GameConfig.Visual.woodDark, Enum.Material.Wood, true)
 	local signPart = makePart(folder, "QuarrySignBoard", Vector3.new(9, 2.5, 0.5),
-		CFrame.new(qc.X + 20, topY + 4.8, qc.Z + 8), Color3.fromRGB(20, 26, 36), Enum.Material.Slate, false)
+		CFrame.new(qc.X + 20, topY + 4.8, qc.Z + 8), GameConfig.Palette.ink, Enum.Material.Slate, false)
 	for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
 		local sg = Instance.new("SurfaceGui", signPart)
 		sg.Face = face
@@ -352,9 +339,9 @@ local function buildQuarryWorld()
 		sg.PixelsPerStud = 42
 		local l = Instance.new("TextLabel", sg)
 		l.Size = UDim2.fromScale(1, 1)
-		l.BackgroundColor3 = Color3.fromRGB(20, 26, 36)
+		l.BackgroundColor3 = GameConfig.Palette.ink
 		l.Text = "⛏ SKY QUARRY & FORGE\nMine Crystals · Craft Pro Relics"
-		l.TextColor3 = Color3.fromRGB(255, 224, 128)
+		l.TextColor3 = GameConfig.Palette.warmGlow
 		l.Font = Enum.Font.GothamBold
 		l.TextScaled = true
 	end

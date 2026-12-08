@@ -124,6 +124,11 @@ local function makeWedge(
 	return w
 end
 
+local function addEyeCatchlight(model: Model, name: string, b: number, x: number, y: number, z: number)
+	SculptUtil.makeOrganicPart(model, name, Vector3.new(b * 0.065, b * 0.065, b * 0.065),
+		CFrame.new(x, y, z), GameConfig.Visual.cream, Enum.Material.SmoothPlastic, Enum.MeshType.Sphere, nil)
+end
+
 -- Build anatomically proportioned 3D Western Dragon (Night Drake, Crimson Sky Dragon, Void Wyrm)
 local function buildDragonRig(model: Model, petKey: string, b: number, w: number, bodyCol: Color3, wingCol: Color3, accentCol: Color3, isAscended: boolean): ({ WingAssembly }, { TailSegment })
 	local scaleMat = if petKey == "void_dragon" then Enum.Material.Basalt else Enum.Material.SmoothPlastic
@@ -201,18 +206,12 @@ local function buildDragonRig(model: Model, petKey: string, b: number, w: number
 	nasalTip.CastShadow = false
 	nasalTip.Parent = model
 
-	-- Hinged Snarling Lower Jaw + Glowing Throat Maw Core
+	-- Hinged Snarling Lower Jaw + Static Throat Accent
 	SculptUtil.makeOrganicPart(model, "LowerJaw", Vector3.new(b * 0.46, b * 0.22, b * 0.84),
 		CFrame.new(0, hY - b * 0.30, hZ - b * 0.66) * CFrame.Angles(math.rad(16), 0, 0),
 		darkShade, scaleMat, Enum.MeshType.Sphere, nil)
-	local maw = SculptUtil.makeOrganicPart(model, "MawEmber", Vector3.new(b * 0.36, b * 0.16, b * 0.42),
+	SculptUtil.makeOrganicPart(model, "MawEmber", Vector3.new(b * 0.36, b * 0.16, b * 0.42),
 		CFrame.new(0, hY - b * 0.18, hZ - b * 0.58), accentCol, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
-	local headLight = Instance.new("PointLight")
-	headLight.Color = accentCol
-	headLight.Brightness = 1.5
-	headLight.Range = 10
-	headLight.Shadows = false
-	headLight.Parent = maw
 
 	for _, sx in ipairs({ -1, 1 }) do
 		-- Zygomatic Cheek Armor & Side Ear Frills
@@ -238,6 +237,7 @@ local function buildDragonRig(model: Model, petKey: string, b: number, w: number
 		SculptUtil.makeOrganicPart(model, "DragonEye", Vector3.new(b * 0.13, b * 0.12, b * 0.24),
 			CFrame.new(sx * b * 0.34, hY + b * 0.04, hZ - b * 0.38) * CFrame.Angles(0, sx * math.rad(-15), 0),
 			accentCol, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
+		addEyeCatchlight(model, "DragonEyeGlint", b, sx * b * 0.31, hY + b * 0.075, hZ - b * 0.50)
 
 		-- 4-Segment Swept S-Curved Dragon Horns
 		local hornBaseCF = CFrame.new(sx * b * 0.26, hY + b * 0.28, hZ + b * 0.14)
@@ -282,7 +282,7 @@ local function buildDragonRig(model: Model, petKey: string, b: number, w: number
 		end
 	end
 
-	-- 6. Ascended Hollow Halo Crown (Segmented Arc) + Particle Aura + Rim Highlight
+	-- 6. Ascended Hollow Halo Crown (Segmented Arc) + Static Rim Highlight
 	if isAscended then
 		for hIdx = 1, 10 do
 			local ang = (hIdx - 1) * (math.pi * 2 / 10)
@@ -295,23 +295,13 @@ local function buildDragonRig(model: Model, petKey: string, b: number, w: number
 		end
 	end
 
-	local em = Instance.new("ParticleEmitter")
-	em.Name = "DragonEmbers"
-	em.Color = ColorSequence.new(accentCol, wingCol)
-	em.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.24), NumberSequenceKeypoint.new(1, 0) })
-	em.Rate = if petKey == "void_dragon" then 20 else 12
-	em.Lifetime = NumberRange.new(0.6, 1.15)
-	em.Speed = NumberRange.new(1.5, 3.2)
-	em.LightEmission = 0.88
-	em.Parent = ribcage
-
 	-- 7. Articulated 2-Joint Phalanx Wings with True Watertight 3D Bat-Webbing Triangles
 	local wings: { WingAssembly } = {}
 	local shoulderOff = Vector3.new(b * 0.44, b * 0.40, -b * 0.32)
 	local elbowLen = w * 0.44
 	local handLen = w * 0.80
-	local memMat = if petKey == "void_dragon" then Enum.Material.Glass else Enum.Material.SmoothPlastic
-	local memTrans = if petKey == "void_dragon" then 0.24 else 0.10
+	local memMat = if petKey == "void_dragon" or petKey == "dragon" then Enum.Material.Glass else Enum.Material.SmoothPlastic
+	local memTrans = if petKey == "void_dragon" then 0.24 elseif petKey == "dragon" then 0.18 else 0.10
 
 	for idx, side in ipairs({ 1, -1 }) do
 		local innerPieces: { ArticulatedPiece } = {}
@@ -466,6 +456,7 @@ local function buildCompanionRig(model: Model, petKey: string, species: string, 
 		for _, sx in ipairs({ -1, 1 }) do
 			SculptUtil.makeOrganicPart(model, "FaeEye", Vector3.new(b * 0.13, b * 0.13, b * 0.13),
 				CFrame.new(sx * b * 0.16, b * 0.88, -b * 0.44), accentCol, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
+			addEyeCatchlight(model, "FaeEyeGlint", b, sx * b * 0.14, b * 0.91, -b * 0.50)
 		end
 	elseif species == "wolf" then
 		-- Crystal Frost Fur Ruff via SculptUtil.buildCrystalSpire
@@ -489,6 +480,7 @@ local function buildCompanionRig(model: Model, petKey: string, species: string, 
 				accentCol, Enum.Material.Neon)
 			SculptUtil.makeOrganicPart(model, "WolfEye", Vector3.new(b * 0.14, b * 0.14, b * 0.18),
 				CFrame.new(sx * b * 0.24, b * 0.72, -b * 1.44), accentCol, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
+			addEyeCatchlight(model, "WolfEyeGlint", b, sx * b * 0.22, b * 0.75, -b * 1.52)
 		end
 	else
 		-- Owl, Griffin, Phoenix: Contoured Breast Shield + Hooked Raptor Beak + Curved Horns/Crest
@@ -511,6 +503,8 @@ local function buildCompanionRig(model: Model, petKey: string, species: string, 
 			SculptUtil.makeOrganicPart(model, "RaptorEye", Vector3.new(b * 0.18, b * 0.18, b * 0.15),
 				CFrame.new(sx * b * 0.24, headY + b * 0.08, headZ - b * 0.34),
 				accentCol, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
+			addEyeCatchlight(model, "RaptorEyeGlint", b,
+				sx * b * 0.21, headY + b * 0.11, headZ - b * 0.42)
 			if species == "owl" then
 				makePart(model, "FacialDisc", Vector3.new(b * 0.36, b * 0.36, b * 0.10),
 					CFrame.new(sx * b * 0.22, headY + b * 0.06, headZ - b * 0.29),
@@ -552,22 +546,6 @@ local function buildCompanionRig(model: Model, petKey: string, species: string, 
 				accentCol, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
 		end
 	end
-
-	local glow = Instance.new("PointLight")
-	glow.Color = accentCol
-	glow.Brightness = 1.25
-	glow.Range = 10
-	glow.Shadows = false
-	glow.Parent = torso
-
-	local em = Instance.new("ParticleEmitter")
-	em.Color = ColorSequence.new(accentCol, wingCol)
-	em.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(1, 0) })
-	em.Rate = if species == "phoenix" then 22 else 10
-	em.Lifetime = NumberRange.new(0.55, 1.05)
-	em.Speed = NumberRange.new(1.2, 2.8)
-	em.LightEmission = 0.88
-	em.Parent = torso
 
 	-- Watertight Triangular Butterfly Wings (Fairy) or Swept Layered Feather Pinions
 	local wings: { WingAssembly } = {}

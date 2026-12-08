@@ -1,17 +1,18 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/WeatherVisuals.client.luau
 -- Client-side weather visual effects. Reacts to the server's WeatherUpdated
--- push and spawns the appropriate atmospheric particle system so each
--- weather event looks real and readable in the world:
---   BubbleRain  -> gentle rain droplets falling from the sky
---   Starfall    -> glowing stars drifting down with sparkle bursts
---   RainbowRain -> colorful multicolor rain
---   SunnyBoost  -> warm sun glow + rotating light rays above the island
+-- push and spawns a small, budgeted set of atmospheric Parts so weather
+-- remains readable without a high rate of transient instances:
+--   BubbleRain  -> sparse, thin rain streaks
+--   Starfall    -> a few drifting points of light
+--   RainbowRain -> rotating colors from the approved soft bridge palette
+--   SunnyBoost  -> restrained sun glow and static rays above the island
 
 local Workspace = game:GetService("Workspace")
 local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
+local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
@@ -23,15 +24,30 @@ local WeatherVisuals = {}
 local currentEffect: string? = nil
 local effectTasks: { thread } = {}
 local sunModel: Model?
-local sunGlow: Part?
-local rays: Folder?
+local lightingTween: Tween?
 
-local RAIN_COLOR = Color3.fromRGB(150, 200, 255)
+local RAIN_COLOR = GameConfig.Palette.crystalCyan
 local STAR_COLORS = {
-	Color3.fromRGB(255, 235, 150),
-	Color3.fromRGB(255, 200, 230),
-	Color3.fromRGB(200, 230, 255),
+	GameConfig.Palette.warmGlow,
+	GameConfig.Palette.berry,
+	GameConfig.Palette.cloudIvory,
 }
+local RAINBOW_COLORS = {
+	GameConfig.Palette.bridge[1],
+	GameConfig.Palette.bridge[3],
+	GameConfig.Palette.bridge[5],
+	GameConfig.Palette.bridge[7],
+}
+local GALAXY_COLORS = {
+	GameConfig.Palette.crystalViolet,
+	GameConfig.Palette.crystalCyan,
+	Color3.fromRGB(72, 58, 128),
+}
+
+local function isLowVfxDevice(): boolean
+	local camera = Workspace.CurrentCamera
+	return UserInputService.TouchEnabled or (camera ~= nil and camera.ViewportSize.X < 700)
+end
 
 local function spawnEffectTask(callback: () -> ()): thread
 	local thread = task.spawn(callback)
@@ -43,10 +59,10 @@ end
 local butterflies: { [string]: { model: Model, t: number, dir: number } } = {}
 
 local BUTTERFLY_COLORS = {
-	Color3.fromRGB(255, 150, 200),
-	Color3.fromRGB(255, 220, 100),
-	Color3.fromRGB(150, 200, 255),
-	Color3.fromRGB(200, 150, 255),
+	GameConfig.Palette.berry,
+	GameConfig.Palette.warmGold,
+	GameConfig.Palette.crystalCyan,
+	GameConfig.Palette.crystalViolet,
 }
 
 local function buildButterfly(color: Color3): Model
@@ -58,6 +74,8 @@ local function buildButterfly(color: Color3): Model
 	body.Material = Enum.Material.SmoothPlastic
 	body.Color = Color3.fromRGB(60, 40, 30)
 	body.CanCollide = false
+	body.CanTouch = false
+	body.CanQuery = false
 	body.Anchored = true
 	body.Parent = model
 	model.PrimaryPart = body
@@ -72,6 +90,8 @@ local function buildButterfly(color: Color3): Model
 		wing.Material = Enum.Material.SmoothPlastic
 		wing.Color = color
 		wing.CanCollide = false
+		wing.CanTouch = false
+		wing.CanQuery = false
 		wing.Anchored = true
 		wing.Parent = model
 	end
@@ -107,7 +127,6 @@ local function spawnButterfly(id: string)
 		dir = math.random() * math.pi * 2,
 	}
 	task.spawn(function()
-		local speed = 6 + math.random(0, 3)
 		local radius = 20 + math.random(0, 15)
 		local centerX = math.random(-30, 30)
 		local centerZ = math.random(-30, 30)
@@ -124,14 +143,15 @@ local function spawnButterfly(id: string)
 				math.clamp(targetZ, -52, 52)
 			) * CFrame.Angles(0, state.dir + math.pi / 2, 0))
 			flapWings(model, state.t)
-			task.wait(0.05)
+			task.wait(if isLowVfxDevice() then 0.12 else 0.08)
 		end
 	end)
 	butterflies[id] = state
 end
 
 local function startAmbientButterflies()
-	for index = 1, 6 do
+	local count = if isLowVfxDevice() then 2 else 4
+	for index = 1, count do
 		spawnButterfly("Butterfly" .. tostring(index))
 	end
 end
@@ -143,9 +163,12 @@ local function spawnDroplet(x: number, y: number, z: number, color: Color3)
 	droplet.Shape = Enum.PartType.Cylinder
 	droplet.Size = Vector3.new(1.6, 0.16, 0.16)
 	droplet.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, 0, math.rad(90))
-	droplet.Material = Enum.Material.Neon
+	droplet.Material = Enum.Material.Glass
 	droplet.Color = color
+	droplet.Transparency = 0.18
 	droplet.CanCollide = false
+	droplet.CanTouch = false
+	droplet.CanQuery = false
 	droplet.Anchored = true
 	droplet.Parent = Workspace
 	local targetY = GameConfig.World.islandTopY - 2
@@ -157,36 +180,32 @@ local function spawnDroplet(x: number, y: number, z: number, color: Color3)
 	Debris:AddItem(droplet, 0.9)
 end
 
--- Rain loop: spawn droplets from a wide area above the island
+-- Low-rate streaks keep rain readable without creating a constant stream of Parts.
 local function startRain(color: Color3)
 	return spawnEffectTask(function()
 		while true do
-			for _ = 1, 12 do
-				local x = math.random(-60, 60)
-				local z = math.random(-60, 60)
-				spawnDroplet(x, GameConfig.World.islandTopY + 40, z, color)
-			end
-			task.wait(0.1)
+			local x = math.random(-60, 60)
+			local z = math.random(-60, 60)
+			spawnDroplet(x, GameConfig.World.islandTopY + 40, z, color)
+			task.wait(if isLowVfxDevice() then 0.24 else 0.14)
 		end
 	end)
 end
 
 -- Starfall: glowing stars drifting down with sparkle bursts
-local function spawnStar(x: number, z: number)
+local function spawnStar(x: number, z: number, color: Color3?)
 	local star = Instance.new("Part")
 	star.Name = "Star"
 	star.Shape = Enum.PartType.Ball
-	star.Size = Vector3.new(0.9, 0.9, 0.9)
+	star.Size = Vector3.new(0.72, 0.72, 0.72)
 	star.Position = Vector3.new(x, GameConfig.World.islandTopY + 45, z)
 	star.Material = Enum.Material.Neon
-	star.Color = STAR_COLORS[math.random(1, #STAR_COLORS)]
+	star.Color = color or STAR_COLORS[math.random(1, #STAR_COLORS)]
 	star.CanCollide = false
+	star.CanTouch = false
+	star.CanQuery = false
 	star.Anchored = true
 	star.Parent = Workspace
-	-- Sparkle glow
-	local sparkles = Instance.new("Sparkles")
-	sparkles.SparkleColor = star.Color
-	sparkles.Parent = star
 	local targetY = GameConfig.World.islandTopY + 1
 	TweenService:Create(
 		star,
@@ -196,67 +215,57 @@ local function spawnStar(x: number, z: number)
 	Debris:AddItem(star, 2.6)
 end
 
-local function startStarfall()
+local function startStarfall(color: Color3?)
 	return spawnEffectTask(function()
 		while true do
-			for _ = 1, 4 do
-				spawnStar(math.random(-55, 55), math.random(-55, 55))
+			local count = if isLowVfxDevice() then 1 else 2
+			for _ = 1, count do
+				spawnStar(math.random(-55, 55), math.random(-55, 55), color)
 			end
-			task.wait(0.4)
+			task.wait(if isLowVfxDevice() then 0.5 else 0.65)
 		end
 	end)
 end
 
--- Sunny boost: a warm glowing orb high above with rotating light rays
-local function startSun()
+-- Sunny boost: a small warm orb with a few static, low-contrast rays.
+local function startSun(): Model
 	local topY = GameConfig.World.islandTopY
 	local sun = Instance.new("Model")
 	sun.Name = "WeatherSun"
 	local glow = Instance.new("Part")
 	glow.Name = "SunGlow"
 	glow.Shape = Enum.PartType.Ball
-	glow.Size = Vector3.new(14, 14, 14)
+	glow.Size = Vector3.new(9, 9, 9)
 	glow.Position = Vector3.new(0, topY + 45, 0)
 	glow.Material = Enum.Material.Neon
-	glow.Color = Color3.fromRGB(255, 225, 150)
-	glow.Transparency = 0.2
+	glow.Color = GameConfig.Palette.warmGlow
+	glow.Transparency = 0.34
 	glow.CanCollide = false
+	glow.CanTouch = false
+	glow.CanQuery = false
 	glow.Anchored = true
 	glow.Parent = sun
 
-	-- Sun rays (rotating wedges)
 	local rayFolder = Instance.new("Folder")
-	rayFolder.Name = "Rays"
+	rayFolder.Name = "SunRays"
 	rayFolder.Parent = sun
-	for index = 1, 12 do
+	for index = 1, 8 do
 		local ray = Instance.new("WedgePart")
 		ray.Name = "Ray" .. tostring(index)
-		ray.Size = Vector3.new(0.4, 0.2, 30)
+		ray.Size = Vector3.new(0.3, 0.15, 18)
 		ray.CFrame = CFrame.new(0, topY + 45, 0)
-			* CFrame.Angles(0, math.rad(index * 30), 0)
+			* CFrame.Angles(0, math.rad(index * 45), 0)
 		ray.Material = Enum.Material.Neon
-		ray.Color = Color3.fromRGB(255, 235, 170)
-		ray.Transparency = 0.45
+		ray.Color = GameConfig.Palette.warmGlow
+		ray.Transparency = 0.68
 		ray.CanCollide = false
+		ray.CanTouch = false
+		ray.CanQuery = false
 		ray.Anchored = true
 		ray.Parent = rayFolder
 	end
 	sun.Parent = Workspace
-
-	local rotation = 0
-	spawnEffectTask(function()
-		while sun.Parent do
-			rotation += 8
-			for index, ray in ipairs(rayFolder:GetChildren()) do
-				if ray:IsA("BasePart") then
-					ray.CFrame = CFrame.new(0, topY + 45, 0)
-						* CFrame.Angles(0, math.rad(rotation + index * 30), 0)
-				end
-			end
-			task.wait()
-		end
-	end)
-	return sun, glow
+	return sun
 end
 
 local function clearEffect()
@@ -268,8 +277,6 @@ local function clearEffect()
 		sunModel:Destroy()
 		sunModel = nil
 	end
-	sunGlow = nil
-	rays = nil
 end
 
 local function applyLightingAtmosphere(weatherType: string)
@@ -285,8 +292,10 @@ local function applyLightingAtmosphere(weatherType: string)
 	if not machine then
 		return
 	end
-	local fogEnd = if lookupKey == "DefaultSky" then 1400 else 920
-	TweenService:Create(
+	if lightingTween then
+		lightingTween:Cancel()
+	end
+	lightingTween = TweenService:Create(
 		Lighting,
 		TweenInfo.new(1.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 		{
@@ -295,9 +304,10 @@ local function applyLightingAtmosphere(weatherType: string)
 			Ambient = machine.ambient,
 			OutdoorAmbient = machine.outdoor,
 			FogColor = machine.fogColor,
-			FogEnd = fogEnd,
+			FogEnd = machine.fogEnd,
 		}
-	):Play()
+	)
+	lightingTween:Play()
 end
 
 local function applyEffect(weatherType: string)
@@ -312,55 +322,48 @@ local function applyEffect(weatherType: string)
 		startRain(RAIN_COLOR)
 		spawnEffectTask(function()
 			while currentEffect == "DoubleRain" do
-				for _ = 1, 2 do
-					local x = math.random(-60, 60)
-					local z = math.random(-60, 60)
-					spawnDroplet(x, GameConfig.World.islandTopY + 40, z, RAIN_COLOR)
-				end
-				task.wait(0.15)
+				local x = math.random(-60, 60)
+				local z = math.random(-60, 60)
+				spawnDroplet(x, GameConfig.World.islandTopY + 40, z, RAIN_COLOR)
+				task.wait(if isLowVfxDevice() then 0.5 else 0.32)
 			end
 		end)
 	elseif weatherType == "RainbowRain" then
-		startRain(Color3.fromRGB(255, 150, 200))
-		-- spawn a second batch of different colors for rainbow feel
+		startRain(RAINBOW_COLORS[1])
 		spawnEffectTask(function()
+			local colorIndex = 1
 			while currentEffect == "RainbowRain" do
-				for _, color in ipairs(GameConfig.Visual.bridge) do
-					local x = math.random(-60, 60)
-					local z = math.random(-60, 60)
-					spawnDroplet(x, GameConfig.World.islandTopY + 40, z, color)
-				end
-				task.wait(0.3)
+				local x = math.random(-60, 60)
+				local z = math.random(-60, 60)
+				spawnDroplet(x, GameConfig.World.islandTopY + 40, z, RAINBOW_COLORS[colorIndex])
+				colorIndex = colorIndex % #RAINBOW_COLORS + 1
+				task.wait(if isLowVfxDevice() then 0.4 else 0.24)
 			end
 		end)
 	elseif weatherType == "GalaxyRain" then
-		-- Deep space rain: dark blue/purple droplets.
-		startRain(Color3.fromRGB(120, 100, 220))
+		startRain(GALAXY_COLORS[1])
 		spawnEffectTask(function()
+			local colorIndex = 1
 			while currentEffect == "GalaxyRain" do
-				for _, color in ipairs({ Color3.fromRGB(120,100,220), Color3.fromRGB(200,80,255), Color3.fromRGB(60,40,120) }) do
-					local x = math.random(-60, 60)
-					local z = math.random(-60, 60)
-					spawnDroplet(x, GameConfig.World.islandTopY + 40, z, color)
-				end
-				task.wait(0.25)
+				local x = math.random(-60, 60)
+				local z = math.random(-60, 60)
+				spawnDroplet(x, GameConfig.World.islandTopY + 40, z, GALAXY_COLORS[colorIndex])
+				colorIndex = colorIndex % #GALAXY_COLORS + 1
+				task.wait(if isLowVfxDevice() then 0.48 else 0.3)
 			end
 		end)
 	elseif weatherType == "Starfall" then
 		startStarfall()
 	elseif weatherType == "GoldenStarfall" then
-		-- Golden starfall: reuse starfall with a golden tint on the sparkle.
-		startStarfall()
+		startStarfall(GameConfig.Palette.warmGlow)
 	elseif weatherType == "SunnyBoost" then
-		sunModel, sunGlow = startSun()
+		sunModel = startSun()
 	elseif weatherType == "SuperSun" then
-		-- Super sun: a bigger, brighter sun.
-		sunModel, sunGlow = startSun()
+		sunModel = startSun()
 	elseif weatherType == "CosmicStorm" then
-		-- Cosmic storm: sun + stars + rain all at once.
-		sunModel, sunGlow = startSun()
-		startStarfall()
-		startRain(Color3.fromRGB(180, 120, 255))
+		sunModel = startSun()
+		startStarfall(GameConfig.Palette.crystalViolet)
+		startRain(GameConfig.Palette.crystalViolet)
 	end
 end
 
@@ -372,9 +375,16 @@ local function onWeatherUpdated(payload: any)
 	if type(weatherType) ~= "string" then
 		return
 	end
+	if weatherType == currentEffect then
+		return
+	end
+	if weatherType ~= "None" then
+		-- Silent until the owner supplies an approved weather sound ID.
+		ClientAudio.Play("weather", 0.22)
+	end
 	if weatherType == "None" then
 		clearEffect()
-		currentEffect = nil
+		currentEffect = "None"
 		applyLightingAtmosphere("DefaultSky")
 	else
 		applyEffect(weatherType)

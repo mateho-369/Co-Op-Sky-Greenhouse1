@@ -166,31 +166,31 @@ local function buildArenaWorld()
 	local bridgeLen = 70
 	local bridgeCenter = Vector3.new(94, islandTopY - 0.15, -42)
 	makePart(folder, "ArenaBridgeDeck", Vector3.new(bridgeLen, 0.7, 7.6),
-		CFrame.new(bridgeCenter), Color3.fromRGB(54, 48, 66), Enum.Material.Slate, true)
+		CFrame.new(bridgeCenter), GameConfig.Visual.stoneDark, Enum.Material.Slate, true)
 	for _, zOff in ipairs({ -3.6, 3.6 }) do
 		makePart(folder, "ArenaBridgeCurb", Vector3.new(bridgeLen, 1.0, 0.55),
-			CFrame.new(bridgeCenter + Vector3.new(0, 0.65, zOff)), Color3.fromRGB(36, 30, 48), Enum.Material.Basalt, true)
+			CFrame.new(bridgeCenter + Vector3.new(0, 0.65, zOff)), GameConfig.Palette.ink, Enum.Material.Basalt, true)
 	end
 	for x = 66, 122, 14 do
 		for _, zOff in ipairs({ -3.6, 3.6 }) do
 			makePart(folder, "BrazierPost", Vector3.new(0.6, 3.0, 0.6),
-				CFrame.new(x, islandTopY + 1.5, -42 + zOff), Color3.fromRGB(36, 30, 48), Enum.Material.Slate, true)
+				CFrame.new(x, islandTopY + 1.5, -42 + zOff), GameConfig.Palette.ink, Enum.Material.Slate, true)
 			makePart(folder, "BrazierFlame", Vector3.new(0.85, 0.85, 0.85),
-				CFrame.new(x, islandTopY + 3.2, -42 + zOff), Color3.fromRGB(255, 114, 72), Enum.Material.Neon, false, Enum.PartType.Ball)
+				CFrame.new(x, islandTopY + 3.2, -42 + zOff), GameConfig.Palette.crystalViolet, Enum.Material.Neon, false, Enum.PartType.Ball)
 		end
 	end
 
 	-- Main Boss Citadel Platform & Obsidian Under-Spire
 	makePart(folder, "CitadelPlatform", Vector3.new(54, 6, 54),
-		CFrame.new(bc), Color3.fromRGB(48, 44, 62), Enum.Material.Slate, true)
+		CFrame.new(bc), GameConfig.Palette.ink, Enum.Material.Slate, true)
 	makePart(folder, "CitadelArenaRing", Vector3.new(0.35, 36, 36),
 		CFrame.new(bc.X, topY + 0.18, bc.Z) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(68, 56, 86), Enum.Material.Basalt, false, Enum.PartType.Cylinder)
+		GameConfig.Palette.ink, Enum.Material.Basalt, false, Enum.PartType.Cylinder)
 	makePart(folder, "CitadelUnderRock", Vector3.new(44, 6, 44),
-		CFrame.new(bc - Vector3.new(0, 5.5, 0)), Color3.fromRGB(34, 30, 44), Enum.Material.Basalt, false)
+		CFrame.new(bc - Vector3.new(0, 5.5, 0)), GameConfig.Palette.ink, Enum.Material.Basalt, false)
 	makePart(folder, "CitadelVoidCore", Vector3.new(7.5, 14, 7.5),
 		CFrame.new(bc - Vector3.new(0, 14, 0)) * CFrame.Angles(0, math.rad(45), 0),
-		Color3.fromRGB(196, 86, 255), Enum.Material.Neon, false)
+		GameConfig.Palette.crystalViolet, Enum.Material.Neon, false)
 
 	-- 6 Obsidian Rune Pillars on perimeter crowned with faceted crystal spires
 	for i = 1, 6 do
@@ -198,19 +198,19 @@ local function buildArenaWorld()
 		local r = 22
 		local px, pz = bc.X + math.cos(ang) * r, bc.Z + math.sin(ang) * r
 		makePart(folder, "RunePillar" .. tostring(i), Vector3.new(2.8, 10, 2.8),
-			CFrame.new(px, topY + 5, pz), Color3.fromRGB(34, 30, 44), Enum.Material.Basalt, true)
+			CFrame.new(px, topY + 5, pz), GameConfig.Palette.ink, Enum.Material.Basalt, true)
 		makePart(folder, "RuneCap" .. tostring(i), Vector3.new(3.4, 0.8, 3.4),
-			CFrame.new(px, topY + 10.2, pz), Color3.fromRGB(64, 52, 84), Enum.Material.Slate, false)
+			CFrame.new(px, topY + 10.2, pz), GameConfig.Visual.stoneDark, Enum.Material.Slate, false)
 		SculptUtil.buildCrystalSpire(folder, "PillarCrystal" .. tostring(i),
 			CFrame.new(px, topY + 10.6, pz) * CFrame.Angles(0, ang, 0),
-			1.6, 3.8, Color3.fromRGB(186, 98, 255), Enum.Material.Neon, 0.08)
+			1.6, 3.8, GameConfig.Palette.crystalViolet, Enum.Material.Neon, 0.08)
 	end
 
 	-- Summoning Shrine Altar
 	local shrine = makePart(folder, "SummonAltar", Vector3.new(3.8, 2.4, 3.8),
-		CFrame.new(bc.X - 21, topY + 1.2, bc.Z + 12), Color3.fromRGB(40, 36, 56), Enum.Material.Slate, true)
+		CFrame.new(bc.X - 21, topY + 1.2, bc.Z + 12), GameConfig.Palette.ink, Enum.Material.Slate, true)
 	SculptUtil.makeOrganicPart(folder, "AltarOrb", Vector3.new(1.5, 1.5, 1.5),
-		CFrame.new(bc.X - 21, topY + 3.5, bc.Z + 12), Color3.fromRGB(255, 118, 96), Enum.Material.Neon, Enum.MeshType.Sphere, nil)
+		CFrame.new(bc.X - 21, topY + 3.5, bc.Z + 12), GameConfig.Palette.crystalViolet, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
 
 	local shrinePrompt = Instance.new("ProximityPrompt")
 	shrinePrompt.ActionText = "Boss Arena Menu"

@@ -22,6 +22,7 @@ local SOUND_IDS: { [string]: string } = {
 	purchase = "rbxassetid://0",
 	cashout = "rbxassetid://0",
 	error = "rbxassetid://0",
+	weather = "rbxassetid://0", -- optional owner-selected, licensed weather cue
 }
 
 -- Ambient background music. Leave "rbxassetid://0" to stay silent.

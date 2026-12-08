@@ -202,7 +202,7 @@ export const StudioExportModal: React.FC<StudioExportModalProps> = ({ onClose, i
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-sm font-bold text-[#18241d]">1. Game Icon (512×512) &amp; 16:9 Thumbnail</h3>
                   <span className="rounded-md bg-[#e8f4ec] px-2 py-0.5 text-[11px] font-semibold text-[#1d6342]">
-                    Ready PNGs
+                    Concept art · review needed
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-3">
@@ -218,7 +218,7 @@ export const StudioExportModal: React.FC<StudioExportModalProps> = ({ onClose, i
                       download="roblox-game-icon-512.png"
                       className="w-full rounded-lg bg-[#1d6342] py-1.5 text-center text-[11px] font-semibold text-white hover:bg-[#175035]"
                     >
-                      Download 512×512
+                      Download concept icon
                     </a>
                   </div>
                   <div className="col-span-2 flex flex-col justify-between gap-2">
@@ -233,10 +233,13 @@ export const StudioExportModal: React.FC<StudioExportModalProps> = ({ onClose, i
                       download="roblox-thumbnail-16x9.png"
                       className="w-full rounded-lg bg-[#183c2a] py-1.5 text-center text-[11px] font-semibold text-[#f3df9b] hover:bg-[#133022]"
                     >
-                      Download 16:9 Thumbnail (1920×1080)
+                      Download concept thumbnail
                     </a>
                   </div>
                 </div>
+                <p className="mt-3 text-[11px] leading-relaxed text-[#7a5a2c]">
+                  These are concept images, not Studio captures. Verify runtime fidelity and publication rights, then get owner approval before any Roblox upload.
+                </p>
               </div>
 
               <div className="rounded-xl border border-[#18241d]/12 bg-[#162820] p-4 text-[#faf8f3]">

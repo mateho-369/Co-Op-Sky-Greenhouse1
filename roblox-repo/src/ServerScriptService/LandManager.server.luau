@@ -252,7 +252,7 @@ local function buildRegion(slot: any)
 	decorPart(region, "UnderCliff",
 		Vector3.new(slot.size.X - 6, 5, slot.size.Z - 6),
 		CFrame.new(slot.center.X, slot.center.Y - 4.5, slot.center.Z),
-		GameConfig.Visual.stoneDark, Enum.Material.Slate, false)
+		GameConfig.Visual.stoneDark, Enum.Material.Basalt, false)
 	decorPart(region, "UnderSpire",
 		Vector3.new(slot.size.X * 0.42, 11, slot.size.Z * 0.42),
 		CFrame.new(slot.center.X, slot.center.Y - 11.5, slot.center.Z) * CFrame.Angles(0, math.rad(45), 0),
@@ -260,10 +260,34 @@ local function buildRegion(slot: any)
 	decorPart(region, "CrystalCore",
 		Vector3.new(4.2, 6.5, 4.2),
 		CFrame.new(slot.center.X, slot.center.Y - 16.5, slot.center.Z),
-		Color3.fromRGB(110, 232, 255), Enum.Material.Neon, false)
+		GameConfig.Palette.crystalCyan, Enum.Material.Neon, false)
 
 	local halfX = slot.size.X / 2
 	local halfZ = slot.size.Z / 2
+
+	-- A thin basalt ledge around each expansion island adds a visible cliff seam.
+	local ledgeY = slot.center.Y - 4.5
+	local ledgeOffsetX = halfX - 1
+	local ledgeOffsetZ = halfZ - 1
+	local ledgeSpanX = math.max(8, slot.size.X - 14)
+	local ledgeSpanZ = math.max(8, slot.size.Z - 14)
+	for _, side in ipairs({ -1, 1 }) do
+		local ledgeColor = if side == 1 then GameConfig.Visual.stoneDark else GameConfig.Palette.slate
+		local stagger = side * 0.8
+		local xLedge = decorPart(region, "BasaltCliffLedge", Vector3.new(4, 0.65, ledgeSpanZ),
+			CFrame.new(slot.center.X + side * ledgeOffsetX, ledgeY + side * 0.06, slot.center.Z + stagger),
+			ledgeColor, Enum.Material.Basalt, false)
+		xLedge.CanTouch = false
+		xLedge.CanQuery = false
+		xLedge.CastShadow = false
+		local zLedge = decorPart(region, "BasaltCliffLedge", Vector3.new(ledgeSpanX, 0.65, 4),
+			CFrame.new(slot.center.X - stagger, ledgeY - side * 0.06, slot.center.Z + side * ledgeOffsetZ),
+			ledgeColor, Enum.Material.Basalt, false)
+		zLedge.CanTouch = false
+		zLedge.CanQuery = false
+		zLedge.CastShadow = false
+	end
+
 	for index = 1, 28 do
 		local angle = (index - 1) * (math.pi * 2 / 28)
 		local radius = math.min(halfX, halfZ) - 2

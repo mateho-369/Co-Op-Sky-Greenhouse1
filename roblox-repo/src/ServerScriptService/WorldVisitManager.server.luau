@@ -172,16 +172,10 @@ local function buildHomeStation(
 		GameConfig.Visual.stoneDark, Enum.Material.Slate, true)
 	local pillar = makePart(model, stationName .. "_Body", Vector3.new(2.0, 2.2, 2.0),
 		CFrame.new(pos + Vector3.new(0, 1.9, 0)),
-		Color3.fromRGB(238, 234, 224), Enum.Material.Marble, true)
+		GameConfig.Visual.cream, Enum.Material.Marble, true)
 	local orb = makePart(model, stationName .. "_Core", Vector3.new(1.3, 1.3, 1.3),
 		CFrame.new(pos + Vector3.new(0, 3.85, 0)) * CFrame.Angles(0, math.rad(45), 0),
 		accentColor, Enum.Material.Neon, false, Enum.PartType.Ball)
-	local light = Instance.new("PointLight")
-	light.Color = accentColor
-	light.Brightness = 0.9
-	light.Range = 14
-	light.Shadows = false
-	light.Parent = orb
 
 	addBillboardTag(orb, badgeText, accentColor, 1.8)
 	attachPrompt(pillar, actionText, objectText, onUse)
@@ -354,15 +348,15 @@ local function constructVillaModel(player: Player, center: Vector3, houseLevel: 
 
 	-- Floating Sky Island Base + Sloped Craggy Under-cliff + Pointed Crystal Anchor Spire
 	makePart(model, "BaseGrass", Vector3.new(floorSize, 6, floorSize), CFrame.new(center),
-		Color3.fromRGB(98, 174, 108), Enum.Material.Grass, true)
+		GameConfig.Visual.grass, Enum.Material.Grass, true)
 	makePart(model, "UnderStone", Vector3.new(floorSize - 8, 5, floorSize - 8),
 		CFrame.new(center - Vector3.new(0, 5, 0)),
 		GameConfig.Visual.stoneDark, Enum.Material.Basalt, false)
 
-	local anchorColor = if houseLevel >= 10 then Color3.fromRGB(255, 218, 92)
-		elseif houseLevel >= 7 then Color3.fromRGB(186, 114, 255)
-		elseif houseLevel >= 4 then Color3.fromRGB(98, 232, 168)
-		else Color3.fromRGB(122, 232, 255)
+	local anchorColor = if houseLevel >= 10 then GameConfig.Palette.warmGold
+		elseif houseLevel >= 7 then GameConfig.Palette.crystalViolet
+		elseif houseLevel >= 4 then GameConfig.Palette.forestGreen
+		else GameConfig.Palette.crystalCyan
 	SculptUtil.buildCrystalSpire(model, "CrystalAnchor",
 		CFrame.new(center - Vector3.new(0, 7.2, 0)) * CFrame.Angles(math.rad(180), math.rad(45), 0),
 		5.2 + houseLevel * 0.35, 11 + houseLevel * 0.45, anchorColor, Enum.Material.Neon, 0.08)
@@ -378,14 +372,9 @@ local function constructVillaModel(player: Player, center: Vector3, houseLevel: 
 				makePart(model, "CornerCap", Vector3.new(2.6, 0.4, 2.6),
 					CFrame.new(center.X + signX * postSpan, topY + 2.5, center.Z + signZ * postSpan),
 					GameConfig.Visual.gold, Enum.Material.Metal, false)
-				local lantern = SculptUtil.makeOrganicPart(model, "CornerLantern", Vector3.new(1.15, 1.25, 1.15),
+				SculptUtil.makeOrganicPart(model, "CornerLantern", Vector3.new(1.15, 1.25, 1.15),
 					CFrame.new(center.X + signX * postSpan, topY + 3.15, center.Z + signZ * postSpan),
 					anchorColor, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
-				local lgt = Instance.new("PointLight", lantern)
-				lgt.Color = anchorColor
-				lgt.Brightness = 0.95
-				lgt.Range = 16
-				lgt.Shadows = false
 			end
 		end
 	end
@@ -398,7 +387,7 @@ local function constructVillaModel(player: Player, center: Vector3, houseLevel: 
 
 	makePart(model, "MarblePlaza", Vector3.new(houseWidth, 0.55, houseDepth),
 		CFrame.new(center.X, topY + 0.28, center.Z + houseZ),
-		Color3.fromRGB(240, 238, 232), Enum.Material.Marble, true)
+		GameConfig.Visual.cream, Enum.Material.Marble, true)
 
 	-- Fluted Cylindrical Marble Columns, Stepped Bases & Golden Capitals
 	local colX = houseWidth / 2 - 2.2
@@ -420,10 +409,10 @@ local function constructVillaModel(player: Player, center: Vector3, houseLevel: 
 	for _, colOff in ipairs(colCoords) do
 		makePart(model, "ColumnPlinth", Vector3.new(0.55, 1.75, 1.75),
 			CFrame.new(center.X + colOff.X, topY + 0.82, center.Z + colOff.Z) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(228, 224, 214), Enum.Material.Marble, true, Enum.PartType.Cylinder)
+			GameConfig.Visual.cream, Enum.Material.Marble, true, Enum.PartType.Cylinder)
 		makePart(model, "Column", Vector3.new(roofHeight, 1.18, 1.18),
 			CFrame.new(center.X + colOff.X, topY + 0.55 + roofHeight / 2, center.Z + colOff.Z) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(244, 240, 232), Enum.Material.Marble, true, Enum.PartType.Cylinder)
+			GameConfig.Visual.cream, Enum.Material.Marble, true, Enum.PartType.Cylinder)
 		makePart(model, "ColumnCap", Vector3.new(0.65, 1.85, 1.85),
 			CFrame.new(center.X + colOff.X, topY + 0.55 + roofHeight, center.Z + colOff.Z) * CFrame.Angles(0, 0, math.rad(90)),
 			GameConfig.Visual.gold, Enum.Material.Metal, true, Enum.PartType.Cylinder)
@@ -440,22 +429,9 @@ local function constructVillaModel(player: Player, center: Vector3, houseLevel: 
 		makePart(model, "HearthMantel", Vector3.new(5.8, 0.45, 2.0),
 			CFrame.new(center.X, topY + 4.6, center.Z + colBackZ + 0.9),
 			GameConfig.Visual.woodDark, Enum.Material.Wood, true)
-		local embers = makePart(model, "HearthEmbers", Vector3.new(2.6, 1.5, 0.9),
+		makePart(model, "HearthEmbers", Vector3.new(2.6, 1.5, 0.9),
 			CFrame.new(center.X, topY + 1.5, center.Z + colBackZ + 1.3),
-			Color3.fromRGB(255, 148, 48), Enum.Material.Neon, false)
-		local fireEm = Instance.new("ParticleEmitter", embers)
-		fireEm.Color = ColorSequence.new(Color3.fromRGB(255, 214, 96), Color3.fromRGB(255, 86, 28))
-		fireEm.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
-		fireEm.Rate = 12
-		fireEm.Lifetime = NumberRange.new(0.4, 0.9)
-		fireEm.Speed = NumberRange.new(1.5, 3.2)
-		fireEm.LightEmission = 0.9
-		local hLight = Instance.new("PointLight")
-		hLight.Color = Color3.fromRGB(255, 178, 92)
-		hLight.Brightness = 1.4
-		hLight.Range = 26
-		hLight.Shadows = false
-		hLight.Parent = embers
+			GameConfig.Palette.ember, Enum.Material.Neon, false)
 	end
 
 	-- Lv.3+: Botanical Glass Atrium Side Windows (leaves doorways completely open)
@@ -466,15 +442,15 @@ local function constructVillaModel(player: Player, center: Vector3, houseLevel: 
 				GameConfig.Visual.glassTint, Enum.Material.Glass, true, nil, 0.42)
 			makePart(model, "WindowSill", Vector3.new(0.95, 1.4, houseDepth - 5.2),
 				CFrame.new(center.X + side * (colX), topY + 1.2, center.Z + houseZ),
-				Color3.fromRGB(232, 228, 218), Enum.Material.Marble, true)
+				GameConfig.Visual.cream, Enum.Material.Marble, true)
 		end
 	end
 
 	-- Pitched Conservatory Roof Progression: Slate Gazebo (1-3) -> Glass & Timber Manor (4-8) -> Observatory Dome + Halo (9-10)
-	local roofColor = if houseLevel >= 10 then Color3.fromRGB(48, 38, 86)
-		elseif houseLevel >= 7 then Color3.fromRGB(46, 86, 68)
-		elseif houseLevel >= 4 then Color3.fromRGB(96, 48, 56)
-		else Color3.fromRGB(54, 114, 156)
+	local roofColor = if houseLevel >= 10 then GameConfig.Palette.crystalViolet
+		elseif houseLevel >= 7 then GameConfig.Palette.forestGreenDeep
+		elseif houseLevel >= 4 then GameConfig.Palette.berry
+		else GameConfig.Palette.skyBlue
 
 	local roofY = topY + 0.8 + roofHeight
 	-- Carved Cornice Frieze Frame
@@ -514,7 +490,7 @@ local function constructVillaModel(player: Player, center: Vector3, houseLevel: 
 		makePart(model, "ChandelierChain", Vector3.new(0.24, 2.4, 0.24),
 			CFrame.new(center.X, topY + roofHeight - 0.8, center.Z + houseZ),
 			GameConfig.Visual.gold, Enum.Material.Metal, false)
-		local chCore = makePart(model, "ChandelierOrb", Vector3.new(0.9, 2.8, 2.8),
+		makePart(model, "ChandelierOrb", Vector3.new(0.9, 2.8, 2.8),
 			CFrame.new(center.X, topY + roofHeight - 2.1, center.Z + houseZ) * CFrame.Angles(0, 0, math.rad(90)),
 			GameConfig.Visual.gold, Enum.Material.Metal, false, Enum.PartType.Cylinder)
 		for bulbIdx = 1, 4 do
@@ -522,14 +498,8 @@ local function constructVillaModel(player: Player, center: Vector3, houseLevel: 
 			SculptUtil.makeOrganicPart(model, "ChandelierBulb" .. tostring(bulbIdx),
 				Vector3.new(0.75, 0.95, 0.75),
 				CFrame.new(center.X + math.cos(bAng) * 1.45, topY + roofHeight - 2.3, center.Z + houseZ + math.sin(bAng) * 1.45),
-				Color3.fromRGB(255, 232, 165), Enum.Material.Neon, Enum.MeshType.Sphere, nil)
+				GameConfig.Palette.warmGlow, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
 		end
-		local chLight = Instance.new("PointLight")
-		chLight.Color = Color3.fromRGB(255, 228, 165)
-		chLight.Brightness = 1.65
-		chLight.Range = 36
-		chLight.Shadows = false
-		chLight.Parent = chCore
 	end
 
 	-- Lv.8+: Dragonstone Banners on Front Columns
@@ -537,7 +507,7 @@ local function constructVillaModel(player: Player, center: Vector3, houseLevel: 
 		for _, bx in ipairs({ -4.2, 4.2 }) do
 			makePart(model, "DragonBanner", Vector3.new(1.5, 4.8, 0.25),
 				CFrame.new(center.X + bx, topY + roofHeight - 2.8, center.Z + colFrontZ + 0.75),
-				Color3.fromRGB(186, 46, 56), Enum.Material.Fabric, false)
+				GameConfig.Palette.berry, Enum.Material.Fabric, false)
 			makePart(model, "BannerCrest", Vector3.new(1.7, 0.45, 0.35),
 				CFrame.new(center.X + bx, topY + roofHeight - 0.5, center.Z + colFrontZ + 0.75),
 				GameConfig.Visual.gold, Enum.Material.Metal, false)
@@ -548,24 +518,17 @@ local function constructVillaModel(player: Player, center: Vector3, houseLevel: 
 	if houseLevel >= 9 then
 		SculptUtil.makeOrganicPart(model, "ObservatoryDome", Vector3.new(9.6, 6.8, 9.6),
 			CFrame.new(center.X, roofY + 3.2 + roofPitchH * 0.55, center.Z + houseZ),
-			Color3.fromRGB(132, 224, 255), Enum.Material.Glass, Enum.MeshType.Sphere, 0.32)
+			GameConfig.Palette.glass, Enum.Material.Glass, Enum.MeshType.Sphere, 0.32)
 		local fPos = Vector3.new(center.X, topY, center.Z + colFrontZ + 2.8)
 		makePart(model, "FountainBasin", Vector3.new(0.85, 4.8, 4.8),
 			CFrame.new(fPos + Vector3.new(0, 0.42, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(238, 236, 232), Enum.Material.Marble, true, Enum.PartType.Cylinder)
-		local fWater = makePart(model, "FountainWater", Vector3.new(0.4, 3.9, 3.9),
+			GameConfig.Visual.cream, Enum.Material.Marble, true, Enum.PartType.Cylinder)
+		makePart(model, "FountainWater", Vector3.new(0.4, 3.9, 3.9),
 			CFrame.new(fPos + Vector3.new(0, 0.80, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(115, 225, 255), Enum.Material.Neon, false, Enum.PartType.Cylinder)
+			GameConfig.Palette.crystalCyan, Enum.Material.Neon, false, Enum.PartType.Cylinder)
 		SculptUtil.makeOrganicPart(model, "FountainSpout", Vector3.new(1.1, 1.8, 1.1),
 			CFrame.new(fPos + Vector3.new(0, 1.4, 0)),
-			Color3.fromRGB(238, 236, 232), Enum.Material.Marble, Enum.MeshType.Sphere, nil)
-		local waterSpray = Instance.new("ParticleEmitter", fWater)
-		waterSpray.Color = ColorSequence.new(Color3.fromRGB(178, 240, 255), Color3.new(1, 1, 1))
-		waterSpray.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0.05) })
-		waterSpray.Rate = 22
-		waterSpray.Lifetime = NumberRange.new(0.6, 1.0)
-		waterSpray.Speed = NumberRange.new(4, 6.5)
-		waterSpray.Acceleration = Vector3.new(0, -14, 0)
+			GameConfig.Visual.cream, Enum.Material.Marble, Enum.MeshType.Sphere, nil)
 	end
 
 	-- Lv.10 MAX: Smooth 20-Segment Floating Celestial Palace Golden Halo Ring
@@ -588,9 +551,9 @@ local function constructVillaModel(player: Player, center: Vector3, houseLevel: 
 	makePart(model, "TrophyPedestal", Vector3.new(4, 2.0, 4),
 		CFrame.new(center.X, topY + 1.0, center.Z + houseZ),
 		Color3.fromRGB(36, 44, 58), Enum.Material.Slate, true)
-	local gemColor = if houseLevel >= 10 then Color3.fromRGB(255, 218, 92)
-		elseif houseLevel >= 6 then Color3.fromRGB(168, 114, 255)
-		else Color3.fromRGB(112, 214, 255)
+	local gemColor = if houseLevel >= 10 then GameConfig.Palette.warmGold
+		elseif houseLevel >= 6 then GameConfig.Palette.crystalViolet
+		else GameConfig.Palette.crystalCyan
 	makePart(model, "TrophyGem", Vector3.new(1.8 + houseLevel * 0.08, 1.8 + houseLevel * 0.08, 1.8 + houseLevel * 0.08),
 		CFrame.new(center.X, topY + 3.4, center.Z + houseZ) * CFrame.Angles(0.5, 0.8, 0.3),
 		gemColor, Enum.Material.Neon, false)
@@ -734,7 +697,7 @@ local function constructVillaModel(player: Player, center: Vector3, houseLevel: 
 	local southZ = halfFloor - 4.2
 	local returnPad = makePart(model, "ReturnPortal", Vector3.new(0.5, 6.2, 6.2),
 		CFrame.new(center.X, topY + 0.35, center.Z + southZ) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(76, 198, 255), Enum.Material.Neon, false, Enum.PartType.Cylinder)
+		GameConfig.Palette.crystalCyan, Enum.Material.Neon, false, Enum.PartType.Cylinder)
 	attachPrompt(returnPad, "Return to Main Island", "Sky Portal", function(visitor: Player)
 		local char = visitor.Character
 		if char then
@@ -865,14 +828,14 @@ local function buildPublicWorlds()
 		m.Name = "PublicWorld_" .. worldCfg.id
 
 		makePart(m, "BaseGrass", Vector3.new(44, 6, 44), CFrame.new(c),
-			Color3.fromRGB(98, 174, 108), Enum.Material.Grass, true)
+			GameConfig.Visual.grass, Enum.Material.Grass, true)
 		makePart(m, "UnderStone", Vector3.new(36, 5, 36), CFrame.new(c - Vector3.new(0, 5, 0)),
 			GameConfig.Visual.stoneDark, Enum.Material.Slate, false)
 		makePart(m, "AnchorCrystal", Vector3.new(6, 10, 6),
 			CFrame.new(c - Vector3.new(0, 12, 0)) * CFrame.Angles(0, math.rad(45), 0),
 			worldCfg.themeColor, Enum.Material.Neon, false)
 		makePart(m, "MarblePlaza", Vector3.new(20, 0.5, 18), CFrame.new(c.X, topY + 0.25, c.Z - 4),
-			Color3.fromRGB(240, 238, 232), Enum.Material.Marble, true)
+			GameConfig.Visual.cream, Enum.Material.Marble, true)
 
 		-- Themed Corner Obelisks
 		for _, off in ipairs({
@@ -885,6 +848,43 @@ local function buildPublicWorlds()
 			makePart(m, "ObeliskGem", Vector3.new(1.8, 2.4, 1.8),
 				CFrame.new(c.X + off.X, topY + 7.2, c.Z + off.Z) * CFrame.Angles(0, math.rad(45), 0),
 				worldCfg.themeColor, Enum.Material.Neon, false)
+		end
+
+		-- Dedicated Dragon Sanctuary landmark on the DRAGONS public island.
+		-- Keep the 13-piece native build compact and north of the crop approach:
+		-- 8 architectural parts plus the 5-piece crystal spire; no lights/emitters.
+		if worldCfg.id == "DRAGONS" then
+			local monumentCenter = Vector3.new(c.X, topY, c.Z - 5.5)
+			makePart(m, "SanctuaryMonumentBase", Vector3.new(11, 0.9, 9),
+				CFrame.new(monumentCenter + Vector3.new(0, 0.45, 0)),
+				GameConfig.Visual.stoneDark, Enum.Material.Slate, true)
+			makePart(m, "SanctuaryMonumentStep", Vector3.new(8.6, 0.5, 6.8),
+				CFrame.new(monumentCenter + Vector3.new(0, 1.15, 0)),
+				GameConfig.Visual.cream, Enum.Material.Marble, true)
+			for _, side in ipairs({ -1, 1 }) do
+				makePart(m, "SanctuaryPillar", Vector3.new(1.15, 5, 1.15),
+					CFrame.new(monumentCenter + Vector3.new(side * 3.1, 3.8, 0)),
+					GameConfig.Visual.cream, Enum.Material.Marble, false)
+				local wing = Instance.new("WedgePart")
+				wing.Name = "SanctuaryWing"
+				wing.Size = Vector3.new(1.1, 3.6, 1.2)
+				wing.CFrame = CFrame.new(monumentCenter + Vector3.new(side * 4.65, 4.25, 0))
+					* CFrame.Angles(0, 0, math.rad(side * -28))
+				wing.Color = GameConfig.Visual.gold
+				wing.Material = Enum.Material.Metal
+				wing.Anchored = true
+				wing.CanCollide = false
+				wing.Parent = m
+			end
+			makePart(m, "SanctuaryLintel", Vector3.new(8.2, 1, 1.1),
+				CFrame.new(monumentCenter + Vector3.new(0, 6.1, 0)),
+				GameConfig.Visual.stoneDark, Enum.Material.Slate, false)
+			makePart(m, "SanctuaryGoldInlay", Vector3.new(8.4, 0.16, 1.18),
+				CFrame.new(monumentCenter + Vector3.new(0, 6.68, 0)),
+				GameConfig.Visual.gold, Enum.Material.Metal, false)
+			SculptUtil.buildCrystalSpire(m, "SanctuaryHeart",
+				CFrame.new(monumentCenter + Vector3.new(0, 1.45, 0)),
+				1.45, 3.7, GameConfig.Palette.crystalCyan, Enum.Material.Glass, 0.12)
 		end
 
 		-- Featured Signboard
@@ -900,7 +900,7 @@ local function buildPublicWorlds()
 			GameConfig.Visual.cream, Enum.Material.Marble, true)
 		local doorCore = makePart(m, "ReturnDoorCore", Vector3.new(4.4, 6.6, 0.8),
 			CFrame.new(c.X, topY + 3.5, c.Z + 16.75),
-			Color3.fromRGB(245, 250, 255), Enum.Material.Neon, false)
+			GameConfig.Palette.skyIvory, Enum.Material.Neon, false)
 		attachPrompt(doorCore, "Return to Main World", "White World Door", function(visitor: Player)
 			teleportPlayerTo(visitor, CFrame.new(GameConfig.World.lobbySpawn + Vector3.new(0, 4, 0)))
 		end)

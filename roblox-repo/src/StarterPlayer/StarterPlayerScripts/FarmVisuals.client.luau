@@ -84,6 +84,9 @@ local function addCropPart(
 	end
 	if isFruit then p:SetAttribute("IsFruit", true) end
 	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
+	p.CastShadow = false
 	p.Anchored = true
 	p.Parent = parent
 	return p
@@ -111,6 +114,9 @@ local function addCropWedge(
 	end
 	if isFruit then w:SetAttribute("IsFruit", true) end
 	w.CanCollide = false
+	w.CanTouch = false
+	w.CanQuery = false
+	w.CastShadow = false
 	w.Anchored = true
 	w.Parent = parent
 	return w
@@ -139,6 +145,9 @@ local function addOrganicCropPart(
 	end
 	if isFruit then p:SetAttribute("IsFruit", true) end
 	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
+	p.CastShadow = false
 	p.Anchored = true
 	local m = Instance.new("SpecialMesh")
 	m.MeshType = meshType
@@ -177,6 +186,9 @@ local function addCrystalSpireParts(
 		end
 		if isFruit then cw:SetAttribute("IsFruit", true) end
 		cw.CanCollide = false
+		cw.CanTouch = false
+		cw.CanQuery = false
+		cw.CastShadow = false
 		cw.Anchored = true
 		cw.Parent = parent
 	end
@@ -209,30 +221,48 @@ local function buildCropModel(cropName: string, mutation: string, stage: number)
 
 	local stemHeight = if stage == 1 then 0.85 elseif stage == 2 then 1.65 else 2.45
 	local fruitSize = if stage == 1 then 0.68 elseif stage == 2 then 1.2 else 2.05
-	local stemColor = Color3.fromRGB(68, 124, 54)
-	local leafCol = Color3.fromRGB(54, 158, 78)
-	local leafDarkCol = Color3.fromRGB(38, 114, 58)
+	local stemColor = GameConfig.Visual.leafDark
+	local leafCol = GameConfig.Visual.leaf
+	local leafDarkCol = GameConfig.Visual.leafDark
 	local baseCol = if mutation == "Normal" then (if crop then crop.color else Color3.new(1, 1, 1)) else mutationColor(mutation)
 	local fruitMat = if mutation == "Normal" then Enum.Material.SmoothPlastic else Enum.Material.Glass
 	local family = cropFamily(cropName)
 
 	-- Mounded soil collar + tapered smooth cylindrical stalk
 	addOrganicCropPart(model, "RootCollar", Vector3.new(1.05, 0.34, 1.05),
-		CFrame.new(0, 0.12, 0), Color3.fromRGB(62, 42, 26), Enum.Material.Ground, Enum.MeshType.Sphere, nil, false)
+		CFrame.new(0, 0.12, 0), GameConfig.Palette.soil, Enum.Material.Ground, Enum.MeshType.Sphere, nil, false)
 	addCropPart(model, "Stem", Vector3.new(stemHeight, 0.26, 0.26),
 		CFrame.new(0, stemHeight / 2, 0) * CFrame.Angles(0, 0, math.rad(90)),
 		stemColor, Enum.Material.Wood, Enum.PartType.Cylinder, nil, false)
 
+	-- Paired cotyledons make the first growth stage read as a seedling.
+	if stage == 1 then
+		for idx, side in ipairs({ -1, 1 }) do
+			local angle = side * math.rad(28)
+			addOrganicCropPart(model, "SeedLeaf" .. tostring(idx), Vector3.new(0.52, 0.12, 0.34),
+				CFrame.new(side * 0.2, 0.5, 0) * CFrame.Angles(0, 0, angle),
+				if idx == 1 then leafCol else leafDarkCol,
+				Enum.Material.Grass, Enum.MeshType.Sphere, nil, false)
+		end
+	end
+
 	-- Curved smooth botanical leaves on Stage 2+
 	if stage >= 2 then
-		local leafAngles = if stage == 2 then { 45, 225 } else { 0, 90, 180, 270 }
+		local leafAngles = if stage == 2 then { 38, 218 } else { -8, 82, 188, 263 }
 		for idx, yawDeg in ipairs(leafAngles) do
 			local ang = math.rad(yawDeg)
-			local dist = 0.54
-			addOrganicCropPart(model, "Leaf" .. tostring(idx), Vector3.new(0.48, 0.12, 0.98),
-				CFrame.new(math.cos(ang) * dist, stemHeight * (0.38 + (idx % 2) * 0.16), math.sin(ang) * dist)
-					* CFrame.Angles(0, -ang + math.rad(90), 0) * CFrame.Angles(math.rad(-22), 0, 0),
-				if idx % 2 == 0 then leafDarkCol else leafCol, Enum.Material.Grass, Enum.MeshType.Sphere, nil, false)
+			local dist = 0.50 + (idx % 2) * 0.07
+			local leafLength = 0.88 + (idx % 3) * 0.08
+			local leafCF = CFrame.new(math.cos(ang) * dist, stemHeight * (0.38 + (idx % 2) * 0.16), math.sin(ang) * dist)
+				* CFrame.Angles(0, -ang + math.rad(90), 0) * CFrame.Angles(math.rad(-22 - (idx % 2) * 4), 0, 0)
+			addOrganicCropPart(model, "Leaf" .. tostring(idx), Vector3.new(0.48, 0.12, leafLength),
+				leafCF, if idx % 2 == 0 then leafDarkCol else leafCol,
+				Enum.Material.Grass, Enum.MeshType.Sphere, nil, false)
+			-- A thin midrib makes each leaf read as a formed botanical shape
+			-- instead of a plain oval; kept shadowless and non-queryable for mobile.
+			addOrganicCropPart(model, "LeafMidrib" .. tostring(idx), Vector3.new(0.035, 0.035, 0.62),
+				leafCF * CFrame.new(0, 0.075, 0), leafDarkCol,
+				Enum.Material.Grass, Enum.MeshType.Sphere, nil, false)
 		end
 	end
 
@@ -263,7 +293,7 @@ local function buildCropModel(cropName: string, mutation: string, stage: number)
 			end
 		end
 		primaryFruit = addOrganicCropPart(model, "Fruit", Vector3.new(fruitSize * 0.38, fruitSize * 0.38, fruitSize * 0.38),
-			CFrame.new(0, crownY + fruitSize * 0.30, 0), Color3.fromRGB(255, 232, 118), Enum.Material.Neon, Enum.MeshType.Sphere, nil, true)
+			CFrame.new(0, crownY + fruitSize * 0.30, 0), GameConfig.Palette.warmGold, Enum.Material.SmoothPlastic, Enum.MeshType.Sphere, nil, true)
 	elseif family == "melon" then
 		-- Ribbed oblong melon gourd + curled green tendril
 		local gourdY = if stage >= 3 then 0.95 else crownY * 0.72

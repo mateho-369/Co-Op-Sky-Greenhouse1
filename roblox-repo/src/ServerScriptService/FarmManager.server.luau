@@ -126,6 +126,9 @@ local function buildDecorPart(
 	if shape then p.Shape = shape end
 	p.Anchored = true
 	p.CanCollide = canCollide
+	p.CanTouch = false
+	p.CanQuery = false
+	p.CastShadow = size.Magnitude >= 5
 	p.Parent = parent
 	return p
 end
@@ -200,14 +203,14 @@ local function buildLanternPost(parent: Instance, x: number, z: number, topY: nu
 		CFrame.new(x, topY + 6.7, z), GameConfig.Visual.gold,
 		Enum.Material.Metal, parent, nil, false)
 	local bulb = buildDecorPart("LanternGlobe", Vector3.new(0.95, 1.05, 0.95),
-		CFrame.new(x, topY + 7.4, z), Color3.fromRGB(255, 226, 160),
+		CFrame.new(x, topY + 7.4, z), GameConfig.Palette.warmGlow,
 		Enum.Material.Neon, parent, Enum.PartType.Ball, false)
 	bulb.Transparency = 0.08
 	buildDecorPart("LanternCap", Vector3.new(1.15, 0.3, 1.15),
 		CFrame.new(x, topY + 8.0, z), GameConfig.Visual.metalDark,
 		Enum.Material.Metal, parent, nil, false)
 	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(255, 222, 160)
+	light.Color = GameConfig.Palette.warmGlow
 	light.Brightness = 1.25
 	light.Range = 24
 	light.Shadows = false
@@ -223,7 +226,7 @@ local function addFramedSign(parent: Part, title: string, subtitle: string?, fac
 
 	local bg = Instance.new("Frame")
 	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = Color3.fromRGB(20, 34, 26)
+	bg.BackgroundColor3 = GameConfig.Palette.ink
 	bg.BorderSizePixel = 0
 	bg.Parent = gui
 
@@ -286,10 +289,35 @@ local function ensureIsland()
 
 	buildDecorPart("UnderCliffUpper", Vector3.new(GameConfig.World.islandSize - 12, 8, GameConfig.World.islandSize - 12),
 		CFrame.new(0, topY - 12, 0), GameConfig.Visual.stoneDark,
-		Enum.Material.Slate, decor, nil, false)
+		Enum.Material.Basalt, decor, nil, false)
 	buildDecorPart("UnderCliffLower", Vector3.new(GameConfig.World.islandSize - 40, 8, GameConfig.World.islandSize - 40),
 		CFrame.new(0, topY - 20, 0), GameConfig.Visual.soilDark,
 		Enum.Material.Slate, decor, nil, false)
+
+	-- Two shallow rock shelves break up the box-shaped underside into strata.
+	local upperShelfY = topY - 8.3
+	local upperShelfOffset = half - 4
+	local upperShelfSpan = GameConfig.World.islandSize - 20
+	local lowerShelfY = topY - 16.3
+	local lowerShelfOffset = (GameConfig.World.islandSize - 40) / 2 + 4
+	local lowerShelfSpan = GameConfig.World.islandSize - 52
+	for _, side in ipairs({ -1, 1 }) do
+		local upperColor = if side == 1 then GameConfig.Visual.stoneDark else GameConfig.Visual.stone
+		local lowerColor = if side == 1 then GameConfig.Visual.soilDark else GameConfig.Visual.stoneDark
+		local stagger = side * 1.25
+		buildDecorPart("UpperBasaltShelf", Vector3.new(8, 0.8, upperShelfSpan),
+			CFrame.new(side * upperShelfOffset, upperShelfY + side * 0.08, stagger), upperColor,
+			Enum.Material.Basalt, decor, nil, false)
+		buildDecorPart("UpperBasaltShelf", Vector3.new(upperShelfSpan, 0.8, 8),
+			CFrame.new(-stagger, upperShelfY - side * 0.08, side * upperShelfOffset), upperColor,
+			Enum.Material.Basalt, decor, nil, false)
+		buildDecorPart("LowerSlateShelf", Vector3.new(8, 0.65, lowerShelfSpan),
+			CFrame.new(side * lowerShelfOffset, lowerShelfY - side * 0.08, -stagger), lowerColor,
+			Enum.Material.Slate, decor, nil, false)
+		buildDecorPart("LowerSlateShelf", Vector3.new(lowerShelfSpan, 0.65, 8),
+			CFrame.new(stagger, lowerShelfY + side * 0.08, side * lowerShelfOffset), lowerColor,
+			Enum.Material.Slate, decor, nil, false)
+	end
 
 	-- Botanical lawn variation patch
 	local patch = Instance.new("Part")
@@ -425,7 +453,7 @@ local function ensureIsland()
 		CFrame.new(0, topY + 9.0, -64), GameConfig.Visual.metalDark,
 		Enum.Material.Metal, decor, nil, false)
 	local welcomeSign = buildDecorPart("WelcomeSign", Vector3.new(9.6, 2.3, 1.55),
-		CFrame.new(0, topY + 8.2, -64), Color3.fromRGB(20, 34, 26),
+		CFrame.new(0, topY + 8.2, -64), GameConfig.Palette.ink,
 		Enum.Material.Slate, decor, nil, false)
 	addFramedSign(welcomeSign, "CO-OP SKY GREENHOUSE", "BOTANICAL CONSERVATORY", Enum.NormalId.Front)
 	addFramedSign(welcomeSign, "CO-OP SKY GREENHOUSE", "BOTANICAL CONSERVATORY", Enum.NormalId.Back)
@@ -482,18 +510,20 @@ local function ensureIsland()
 		cloud.Parent = decor
 	end
 
-	-- Studio-grade sunlit conservatory Lighting + Post-Processing stack
+	-- Apply the shared lighting baseline and post-processing from GameConfig.
 	local lighting = GameConfig.Visual.lighting
-	Lighting.Brightness = 2.35
+	Lighting.Brightness = lighting.brightness
 	Lighting.Ambient = lighting.ambient
 	Lighting.OutdoorAmbient = lighting.outdoorAmbient
 	Lighting.ColorShift_Top = lighting.colorShiftTop
-	Lighting.ClockTime = 9.8
-	Lighting.GeographicLatitude = 38
-	Lighting.ShadowSoftness = 0.25
-	Lighting.EnvironmentDiffuseScale = 0.72
-	Lighting.EnvironmentSpecularScale = 0.85
-	Lighting.GlobalShadows = true
+	Lighting.ClockTime = lighting.clockTime
+	Lighting.GeographicLatitude = lighting.geographicLatitude
+	Lighting.ShadowSoftness = lighting.shadowSoftness
+	Lighting.EnvironmentDiffuseScale = lighting.environmentDiffuseScale
+	Lighting.EnvironmentSpecularScale = lighting.environmentSpecularScale
+	Lighting.GlobalShadows = lighting.globalShadows
+	Lighting.FogColor = lighting.fogColor
+	Lighting.FogEnd = lighting.fogEnd
 
 	local sky = Lighting:FindFirstChild("CozySky")
 	if not sky or not sky:IsA("Sky") then
@@ -502,9 +532,11 @@ local function ensureIsland()
 		sky.Name = "CozySky"
 		sky.Parent = Lighting
 	end
-	(sky :: Sky).SunAngularSize = 14
-	(sky :: Sky).MoonAngularSize = 8
-	(sky :: Sky).StarCount = 2400
+	local skyConfig = lighting.sky
+	local skyEffect = sky :: Sky
+	skyEffect.SunAngularSize = skyConfig.sunAngularSize
+	skyEffect.MoonAngularSize = skyConfig.moonAngularSize
+	skyEffect.StarCount = skyConfig.starCount
 
 	local bloom = Lighting:FindFirstChild("CozyBloom")
 	if not bloom or not bloom:IsA("BloomEffect") then
@@ -513,9 +545,11 @@ local function ensureIsland()
 		bloom.Name = "CozyBloom"
 		bloom.Parent = Lighting
 	end
-	(bloom :: BloomEffect).Intensity = 0.22
-	(bloom :: BloomEffect).Size = 22
-	(bloom :: BloomEffect).Threshold = 1.05
+	local bloomConfig = lighting.bloom
+	local bloomEffect = bloom :: BloomEffect
+	bloomEffect.Intensity = bloomConfig.intensity
+	bloomEffect.Size = bloomConfig.size
+	bloomEffect.Threshold = bloomConfig.threshold
 
 	local sunRays = Lighting:FindFirstChild("CozySunRays")
 	if not sunRays or not sunRays:IsA("SunRaysEffect") then
@@ -524,8 +558,10 @@ local function ensureIsland()
 		sunRays.Name = "CozySunRays"
 		sunRays.Parent = Lighting
 	end
-	(sunRays :: SunRaysEffect).Intensity = 0.09
-	(sunRays :: SunRaysEffect).Spread = 0.25
+	local sunRaysConfig = lighting.sunRays
+	local sunRaysEffect = sunRays :: SunRaysEffect
+	sunRaysEffect.Intensity = sunRaysConfig.intensity
+	sunRaysEffect.Spread = sunRaysConfig.spread
 
 	local cc = Lighting:FindFirstChild("CozyColor")
 	if not cc or not cc:IsA("ColorCorrectionEffect") then
@@ -534,10 +570,12 @@ local function ensureIsland()
 		cc.Name = "CozyColor"
 		cc.Parent = Lighting
 	end
-	(cc :: ColorCorrectionEffect).Brightness = 0.02
-	(cc :: ColorCorrectionEffect).Contrast = 0.09
-	(cc :: ColorCorrectionEffect).Saturation = 0.06
-	(cc :: ColorCorrectionEffect).TintColor = Color3.fromRGB(255, 248, 238)
+	local colorConfig = lighting.colorCorrection
+	local colorEffect = cc :: ColorCorrectionEffect
+	colorEffect.Brightness = colorConfig.brightness
+	colorEffect.Contrast = colorConfig.contrast
+	colorEffect.Saturation = colorConfig.saturation
+	colorEffect.TintColor = colorConfig.tintColor
 
 	local dof = Lighting:FindFirstChild("CozyDOF")
 	if not dof or not dof:IsA("DepthOfFieldEffect") then
@@ -546,10 +584,12 @@ local function ensureIsland()
 		dof.Name = "CozyDOF"
 		dof.Parent = Lighting
 	end
-	(dof :: DepthOfFieldEffect).FarIntensity = 0.06
-	(dof :: DepthOfFieldEffect).NearIntensity = 0
-	(dof :: DepthOfFieldEffect).FocusDistance = 70
-	(dof :: DepthOfFieldEffect).InFocusRadius = 80
+	local depthConfig = lighting.depthOfField
+	local depthEffect = dof :: DepthOfFieldEffect
+	depthEffect.FarIntensity = depthConfig.farIntensity
+	depthEffect.NearIntensity = depthConfig.nearIntensity
+	depthEffect.FocusDistance = depthConfig.focusDistance
+	depthEffect.InFocusRadius = depthConfig.inFocusRadius
 
 	local atmosphere = Lighting:FindFirstChild("CozyAtmosphere")
 	if not atmosphere or not atmosphere:IsA("Atmosphere") then
@@ -558,13 +598,14 @@ local function ensureIsland()
 		atmosphere.Name = "CozyAtmosphere"
 		atmosphere.Parent = Lighting
 	end
+	local atmosphereConfig = lighting.atmosphere
 	local cozyAtmosphere = atmosphere :: Atmosphere
-	cozyAtmosphere.Density = 0.22
-	cozyAtmosphere.Offset = 0.22
-	cozyAtmosphere.Glare = 0.22
-	cozyAtmosphere.Haze = 1.35
-	cozyAtmosphere.Color = Color3.fromRGB(205, 228, 252)
-	cozyAtmosphere.Decay = Color3.fromRGB(255, 234, 212)
+	cozyAtmosphere.Density = atmosphereConfig.density
+	cozyAtmosphere.Offset = atmosphereConfig.offset
+	cozyAtmosphere.Glare = atmosphereConfig.glare
+	cozyAtmosphere.Haze = atmosphereConfig.haze
+	cozyAtmosphere.Color = atmosphereConfig.color
+	cozyAtmosphere.Decay = atmosphereConfig.decay
 
 	-- Move or create the SpawnLocation in the World Lobby (invisible under TeamSpawn medallion)
 	local spawn = Workspace:FindFirstChild("SpawnLocation")
@@ -668,7 +709,7 @@ local function ensurePlots()
 
 			local lbl = Instance.new("TextLabel")
 			lbl.Size                 = UDim2.fromScale(1, 1)
-			lbl.BackgroundColor3     = Color3.fromRGB(18, 28, 23)
+			lbl.BackgroundColor3     = GameConfig.Palette.ink
 			lbl.BackgroundTransparency = 0.12
 			lbl.Text                 = "Plot " .. tostring(index)
 			lbl.TextColor3           = GameConfig.Visual.cream
@@ -834,15 +875,6 @@ local function ensureGreenhouseRoof()
 				CFrame.new(gridCenter.X + x, topY + eaveH, gridCenter.Z + z),
 				GameConfig.Visual.gold, Enum.Material.Metal, roof, nil, false)
 		end
-		-- Transverse pitched rafters sloping upward from outer eaves to central ridge
-		for _, sideZ in ipairs({ -1, 1 }) do
-			local midZ = sideZ * (halfZ / 2)
-			local midY = topY + eaveH + (ridgeY - (topY + eaveH)) / 2
-			buildDecorPart("Rafter", Vector3.new(0.45, 0.55, slopeLen),
-				CFrame.new(gridCenter.X + x, midY, gridCenter.Z + midZ)
-					* CFrame.Angles(sideZ * pitchRad, 0, 0),
-				GameConfig.Visual.metalDark, Enum.Material.Metal, roof, nil, false)
-		end
 	end
 
 	-- Eave beams + bronze ridge beam + antique brass ridge finials
@@ -863,33 +895,90 @@ local function ensureGreenhouseRoof()
 			GameConfig.Visual.gold, Enum.Material.Metal, roof, Enum.PartType.Ball, false)
 	end
 
-	-- Pitched glass roof panes + horizontal purlins (3 bays x 2 gable slopes)
-	local bayXs = { -16.5, 0, 16.5 }
-	local bayWidths = { 14.6, 17.6, 14.6 }
-	for _, sideZ in ipairs({ -1, 1 }) do
-		local midZ = sideZ * (halfZ / 2)
-		local midY = topY + eaveH + (ridgeY - (topY + eaveH)) / 2
-		buildDecorPart("Purlin" .. tostring(sideZ), Vector3.new(spanX + 1.0, 0.32, 0.38),
-			CFrame.new(gridCenter.X, midY, gridCenter.Z + midZ) * CFrame.Angles(sideZ * pitchRad, 0, 0),
-			GameConfig.Visual.metalDark, Enum.Material.Metal, roof, nil, false)
+	-- Faceted arched glass roof: a low-part-count curve approximates the
+	-- conservatory silhouette in the reference art without external meshes.
+	local archSegments = 4
+	local archRise = ridgeY - (topY + eaveH) + 0.25
+	local archRibXs = { -21, 0, 21 }
+	local function archPoint(sideZ: number, step: number): Vector3
+		local t = step / archSegments
+		local angle = t * math.pi * 0.5
+		return Vector3.new(
+			0,
+			topY + eaveH + archRise * math.sin(angle),
+			gridCenter.Z + sideZ * halfZ * math.cos(angle)
+		)
 	end
-	for bayIndex, bx in ipairs(bayXs) do
-		local bw = bayWidths[bayIndex]
-		for _, sideZ in ipairs({ -1, 1 }) do
-			local midZ = sideZ * (halfZ / 2)
-			local midY = topY + eaveH + (ridgeY - (topY + eaveH)) / 2 + 0.25
+	local function roofSegmentCFrame(a: Vector3, b: Vector3, x: number): (CFrame, number)
+		local delta = b - a
+		local length = delta.Magnitude
+		local alongSlope = delta.Unit
+		local right = Vector3.new(-1, 0, 0)
+		local up = alongSlope:Cross(right)
+		local cf = CFrame.fromMatrix(Vector3.new(gridCenter.X + x, 0, 0) + (a + b) * 0.5, right, up, alongSlope)
+		return cf, length
+	end
+	for _, sideZ in ipairs({ -1, 1 }) do
+		for segment = 1, archSegments do
+			local a = archPoint(sideZ, segment - 1)
+			local b = archPoint(sideZ, segment)
+			local cf, segmentLength = roofSegmentCFrame(a, b, 0)
 			local pane = Instance.new("Part")
-			pane.Name = "GlassSlope" .. tostring(bayIndex) .. tostring(sideZ)
-			pane.Size = Vector3.new(bw, 0.22, slopeLen)
-			pane.CFrame = CFrame.new(gridCenter.X + bx, midY, gridCenter.Z + midZ)
-				* CFrame.Angles(sideZ * pitchRad, 0, 0)
+			pane.Name = "ArchedGlassPane"
+			pane.Size = Vector3.new(spanX, 0.18, segmentLength + 0.08)
+			pane.CFrame = cf
 			pane.Material = Enum.Material.Glass
-			pane.Color = GameConfig.Visual.glassTint
-			pane.Transparency = 0.44
-			pane.Reflectance = 0.24
+			pane.Color = if segment % 2 == 0 then GameConfig.Visual.glass else GameConfig.Visual.glassTint
+			pane.Transparency = if segment % 2 == 0 then 0.38 else 0.46
+			pane.Reflectance = 0.18
 			pane.Anchored = true
 			pane.CanCollide = false
+			pane.CanTouch = false
+			pane.CanQuery = false
+			pane.CastShadow = false
 			pane.Parent = roof
+		end
+		for _, ribX in ipairs(archRibXs) do
+			for segment = 1, archSegments do
+				local a = archPoint(sideZ, segment - 1)
+				local b = archPoint(sideZ, segment)
+				local cf, segmentLength = roofSegmentCFrame(a, b, ribX)
+				buildDecorPart("ArchedRoofRib", Vector3.new(0.42, 0.42, segmentLength + 0.04),
+					cf, GameConfig.Visual.metalDark, Enum.Material.Metal, roof, nil, false)
+			end
+		end
+	end
+
+	-- Glazed Victorian side bays. The center 18-stud span stays open on each
+	-- long side so the existing twin garden aisles remain clear for players.
+	for _, sideZ in ipairs({ -1, 1 }) do
+		local wallZ = gridCenter.Z + sideZ * (halfZ - 0.5)
+		local detailZ = wallZ + sideZ * 0.12
+		for _, bayX in ipairs({ -16.5, 16.5 }) do
+			local pane = Instance.new("Part")
+			pane.Name = "SideGlassBay"
+			pane.Size = Vector3.new(14.2, 7.4, 0.16)
+			pane.CFrame = CFrame.new(gridCenter.X + bayX, topY + 5.5, wallZ)
+			pane.Material = Enum.Material.Glass
+			pane.Color = GameConfig.Visual.glassTint
+			pane.Transparency = 0.5
+			pane.Reflectance = 0.12
+			pane.Anchored = true
+			pane.CanCollide = false
+			pane.CanTouch = false
+			pane.CanQuery = false
+			pane.CastShadow = false
+			pane.Parent = roof
+
+			-- Two slim iron mullions and one transom give the glass readable scale.
+			for _, mullionOffset in ipairs({ -4.5, 4.5 }) do
+				buildDecorPart("SideGlassMullion", Vector3.new(0.18, 7.2, 0.2),
+					CFrame.new(gridCenter.X + bayX + mullionOffset, topY + 5.5, detailZ),
+					GameConfig.Visual.metalDark, Enum.Material.Metal, roof, nil, false)
+			end
+			buildDecorPart("SideGlassTransom", Vector3.new(14.0, 0.18, 0.2),
+				CFrame.new(gridCenter.X + bayX, topY + 5.5, detailZ),
+				GameConfig.Visual.metalDark, Enum.Material.Metal, roof, nil, false)
 		end
 	end
 
@@ -902,9 +991,9 @@ local function ensureGreenhouseRoof()
 				GameConfig.Visual.metalDark, Enum.Material.Metal, roof, nil, false)
 			local globe = buildDecorPart("ConservatoryLantern", Vector3.new(1.05, 1.15, 1.05),
 				CFrame.new(gridCenter.X + lx, topY + eaveH + 1.2, lanternZ),
-				Color3.fromRGB(255, 226, 160), Enum.Material.Neon, roof, Enum.PartType.Ball, false)
+				GameConfig.Palette.warmGlow, Enum.Material.Neon, roof, Enum.PartType.Ball, false)
 			local light = Instance.new("PointLight")
-			light.Color = Color3.fromRGB(255, 224, 165)
+			light.Color = GameConfig.Palette.warmGlow
 			light.Brightness = 1.25
 			light.Range = 26
 			light.Shadows = false
