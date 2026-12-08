@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="km">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>រូបភាព Co-Op Sky Greenhouse</title>
+<style>
+:root{color-scheme:dark;--bg:#101916;--panel:#1b2924;--line:#3d5148;--text:#f4f2e8;--muted:#b7c5bc;--gold:#e5bf70;--green:#91d5a0}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#355744,transparent 58%),var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Noto Sans Khmer",sans-serif}
+main{max-width:1240px;margin:auto;padding:32px 20px 64px}header{margin-bottom:24px}h1{margin:0;color:var(--gold);font-size:clamp(1.8rem,5vw,2.8rem)}header p{color:var(--muted);max-width:850px;margin:.5rem 0 0}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:4px 12px;color:var(--green);font-size:.88rem;margin-bottom:8px}
+.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin:22px 0}.toolbar button{border:1px solid var(--line);background:#1b2b24;color:var(--text);padding:8px 14px;border-radius:99px;font:inherit;cursor:pointer}.toolbar button[aria-pressed=true]{background:#d7b366;color:#17211c;border-color:#d7b366;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px}.card{background:linear-gradient(155deg,#21332a,#17221e);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 12px 32px #0004}.preview{height:270px;background:#172321;display:grid;place-items:center;cursor:zoom-in}.preview img{width:100%;height:100%;object-fit:contain}.caption{padding:14px 16px 16px}.caption h2{font-size:1.05rem;line-height:1.4;margin:0 0 5px}.caption p{font-size:.91rem;color:var(--muted);margin:0}.kind{font-size:.75rem;letter-spacing:.04em;text-transform:uppercase;color:var(--green);font-weight:700;margin-bottom:6px}.warning{border:1px solid #7a693e;background:#29271c;color:#ead79e;border-radius:12px;padding:12px 15px;margin-top:24px;font-size:.93rem}.hidden{display:none!important}
+#lightbox{position:fixed;inset:0;background:#07100ef2;display:none;align-items:center;justify-content:center;padding:24px;z-index:10}#lightbox.open{display:flex}#lightbox img{max-width:min(96vw,1500px);max-height:82vh;object-fit:contain;border-radius:10px;box-shadow:0 20px 80px #0009}#lightbox .close{position:absolute;right:22px;top:18px;border:1px solid #789084;background:#1c2b25;color:white;border-radius:99px;padding:8px 13px;font:inherit;cursor:pointer}#lightbox .label{position:absolute;bottom:18px;left:5%;right:5%;text-align:center;color:#eef4ed}
+</style>
+</head>
+<body><main>
+<header><span class="pill">វិចិត្រសាលរូបភាពក្នុងគម្រោង</span><h1>Co-Op Sky Greenhouse</h1><p>រូប concept, preview និងរូប render ពី OBJ ដែលមានក្នុង workspace។ ជ្រើសប្រភេទរូប ឬចុចលើរូប ដើម្បីពង្រីកមើល។</p></header>
+<nav class="toolbar" aria-label="តម្រងរូបភាព">
+<button data-filter="all" aria-pressed="true">ទាំងអស់</button><button data-filter="generated" aria-pressed="false">Render ពី mesh</button><button data-filter="concept" aria-pressed="false">Concept / poster</button><button data-filter="preview" aria-pressed="false">Preview តំបន់</button><button data-filter="roblox" aria-pressed="false">Icon / thumbnail</button>
+</nav>
+<section class="grid" id="gallery">
+<article class="card" data-kind="generated"><div class="preview"><img src="assets_export/greenhouse/Conservatory_OBJ_Preview.png" alt="រូប render ពី OBJ នៃ greenhouse"></div><div class="caption"><div class="kind">Render ពី OBJ</div><h2>Greenhouse mesh kit</h2><p>ស៊ុម និងកញ្ចក់ 4,976 triangles។ ជា offline render មិនមែនរូបថតពី Roblox Studio។</p></div></article>
+<article class="card" data-kind="concept"><div class="preview"><img src="roblox-repo/assets/Co-Op-Sky-Greenhouse-gameplay.png" alt="រូប concept gameplay នៃ greenhouse និងកសិដ្ឋាន"></div><div class="caption"><div class="kind">Concept / gameplay art</div><h2>ទិដ្ឋភាពកសិដ្ឋាន និង greenhouse</h2><p>រូប concept ដែលមានក្នុង `roblox-repo/assets/`។ មិនមែន screenshot runtime ដែលបានផ្ទៀងផ្ទាត់ទេ។</p></div></article>
+<article class="card" data-kind="concept"><div class="preview"><img src="roblox-repo/assets/Co-Op-Sky-Greenhouse-poster.png" alt="Poster concept របស់ Co-Op Sky Greenhouse"></div><div class="caption"><div class="kind">Concept poster</div><h2>Poster និងរូបផ្សព្វផ្សាយ</h2><p>រូប concept សម្រាប់បង្ហាញទិសដៅសិល្បៈ និងប៉ាឡែតពណ៌។</p></div></article>
+<article class="card" data-kind="preview"><div class="preview"><img src="roblox-repo/assets/preview-boss-citadel.jpg" alt="Preview concept នៃ boss citadel"></div><div class="caption"><div class="kind">Preview តំបន់</div><h2>Boss Citadel</h2><p>រូប preview សម្រាប់តំបន់ boss និងសំណង់ថ្មពណ៌ងងឹត។</p></div></article>
+<article class="card" data-kind="preview"><div class="preview"><img src="roblox-repo/assets/preview-lobby-weather.jpg" alt="Preview concept នៃ lobby និង weather"></div><div class="caption"><div class="kind">Preview តំបន់</div><h2>Lobby និងអាកាសធាតុ</h2><p>រូប preview នៃ lobby, portal និង weather visuals។</p></div></article>
+<article class="card" data-kind="preview"><div class="preview"><img src="roblox-repo/assets/preview-pets-islands.jpg" alt="Preview concept នៃ pets និង floating islands"></div><div class="caption"><div class="kind">Preview តំបន់</div><h2>Pets និងកោះអណ្ដែត</h2><p>រូប preview សម្រាប់មើលទិសដៅ silhouette របស់ pets និងកោះ។</p></div></article>
+<article class="card" data-kind="preview"><div class="preview"><img src="roblox-repo/assets/preview-items-catalog.jpg" alt="Preview concept នៃ item catalog"></div><div class="caption"><div class="kind">Preview វត្ថុ</div><h2>Item catalog</h2><p>រូប preview សម្រាប់ទំនិញ, ផ្លែឈើ និង icon items។</p></div></article>
+<article class="card" data-kind="roblox"><div class="preview"><img src="public/roblox-assets/roblox-game-icon-512.png" alt="Game icon 512x512"></div><div class="caption"><div class="kind">Game icon</div><h2>Icon 512 × 512</h2><p>រូបដែលមានស្រាប់ក្នុង `public/roblox-assets/`។ សិទ្ធិប្រើ និងភាពត្រូវគ្នានឹង runtime មិនទាន់ផ្ទៀងផ្ទាត់។</p></div></article>
+<article class="card" data-kind="roblox"><div class="preview"><img src="public/roblox-assets/roblox-thumbnail-16x9.png" alt="Thumbnail 16:9"></div><div class="caption"><div class="kind">Thumbnail</div><h2>Thumbnail 16:9</h2><p>រូបដែលមានស្រាប់ក្នុង `public/roblox-assets/`។ មិនបានកែ ឬបង្ហោះ។</p></div></article>
+</section>
+<div class="warning"><strong>សំខាន់៖</strong> រូប concept និង preview ទាំងនេះមិនបញ្ជាក់ថារូបរាងក្នុង Roblox Studio ដូចគ្នាទេ។ រូប greenhouse ដែលបង្កើតពី OBJ ក៏មិនទាន់បាន import ទៅហ្គេមដែរ។</div>
+</main>
+<div id="lightbox" role="dialog" aria-modal="true" aria-label="មើលរូបធំ"><button class="close" type="button">បិទ ✕</button><img alt=""><div class="label"></div></div>
+<script>
+const cards=[...document.querySelectorAll('.card')];
+document.querySelectorAll('.toolbar button').forEach(button=>button.addEventListener('click',()=>{const filter=button.dataset.filter;document.querySelectorAll('.toolbar button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));cards.forEach(card=>card.classList.toggle('hidden',filter!=='all'&&card.dataset.kind!==filter))}));
+const box=document.getElementById('lightbox'),big=box.querySelector('img'),label=box.querySelector('.label');
+document.querySelectorAll('.preview img').forEach(img=>img.addEventListener('click',()=>{big.src=img.src;big.alt=img.alt;label.textContent=img.closest('.card').querySelector('h2').textContent;box.classList.add('open')}));
+function closeBox(){box.classList.remove('open');big.removeAttribute('src')};box.querySelector('.close').addEventListener('click',closeBox);box.addEventListener('click',e=>{if(e.target===box)closeBox()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeBox()});
+</script></body></html>
