@@ -433,11 +433,11 @@ end
 local coinsLbl   = makeMetricLabel("🪙 0", Color3.fromRGB(255, 218, 108), 1)
 makeDivider(topTelemetry, 2, 20)
 local gemsLbl    = makeMetricLabel("💎 0", Color3.fromRGB(130, 212, 255), 3)
-makeDivider(topTelemetry, 4, 20)
+local beforeRebirthDivider = makeDivider(topTelemetry, 4, 20)
 local rebirthLbl = makeMetricLabel("✨ x1.00", Color3.fromRGB(214, 178, 255), 5)
-makeDivider(topTelemetry, 6, 20)
+local afterRebirthDivider = makeDivider(topTelemetry, 6, 20)
 local cratesLbl  = makeMetricLabel("📦 0/6", THEME.cream, 7)
-makeDivider(topTelemetry, 8, 20)
+local beforeSeedDivider = makeDivider(topTelemetry, 8, 20)
 local seedChip   = makeMetricLabel("🌱 No Seed", Color3.fromRGB(168, 240, 184), 9)
 
 local comboBadge = makeLabel(topTelemetry, "", UDim2.new(0, 0, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(255, 240, 215), 12, Enum.Font.GothamBold)
@@ -469,6 +469,39 @@ partyBadge.Visible = false
 Instance.new("UICorner", partyBadge).CornerRadius = UDim.new(0, 8)
 local pbPad = Instance.new("UIPadding", partyBadge)
 pbPad.PaddingLeft = UDim.new(0, 7); pbPad.PaddingRight = UDim.new(0, 7)
+
+-- Keep the most useful three counters on narrow screens; restore the full
+-- capsule on wider devices without shrinking text below a readable size.
+local compactTelemetryElements: { GuiObject } = {
+	beforeRebirthDivider,
+	rebirthLbl,
+	afterRebirthDivider,
+	beforeSeedDivider,
+	seedChip,
+}
+local compactTelemetryConnection: RBXScriptConnection? = nil
+local function updateTelemetryDensity()
+	local camera = Workspace.CurrentCamera
+	if not camera then return end
+	local compact = camera.ViewportSize.X < 620
+	for _, element in ipairs(compactTelemetryElements) do
+		if compact and element.Parent == topTelemetry then
+			element.Parent = nil
+		elseif not compact and element.Parent == nil then
+			element.Parent = topTelemetry
+		end
+	end
+end
+local function bindTelemetryCamera()
+	if compactTelemetryConnection then compactTelemetryConnection:Disconnect() end
+	updateTelemetryDensity()
+	local camera = Workspace.CurrentCamera
+	if camera then
+		compactTelemetryConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateTelemetryDensity)
+	end
+end
+bindTelemetryCamera()
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindTelemetryCamera)
 
 local coinsScale = Instance.new("UIScale", coinsLbl)
 coinsScale.Scale = 1

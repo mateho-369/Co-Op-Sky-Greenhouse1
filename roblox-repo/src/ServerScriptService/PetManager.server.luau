@@ -124,6 +124,11 @@ local function makeWedge(
 	return w
 end
 
+local function addEyeCatchlight(model: Model, name: string, b: number, x: number, y: number, z: number)
+	SculptUtil.makeOrganicPart(model, name, Vector3.new(b * 0.065, b * 0.065, b * 0.065),
+		CFrame.new(x, y, z), GameConfig.Visual.cream, Enum.Material.SmoothPlastic, Enum.MeshType.Sphere, nil)
+end
+
 -- Build anatomically proportioned 3D Western Dragon (Night Drake, Crimson Sky Dragon, Void Wyrm)
 local function buildDragonRig(model: Model, petKey: string, b: number, w: number, bodyCol: Color3, wingCol: Color3, accentCol: Color3, isAscended: boolean): ({ WingAssembly }, { TailSegment })
 	local scaleMat = if petKey == "void_dragon" then Enum.Material.Basalt else Enum.Material.SmoothPlastic
@@ -238,6 +243,7 @@ local function buildDragonRig(model: Model, petKey: string, b: number, w: number
 		SculptUtil.makeOrganicPart(model, "DragonEye", Vector3.new(b * 0.13, b * 0.12, b * 0.24),
 			CFrame.new(sx * b * 0.34, hY + b * 0.04, hZ - b * 0.38) * CFrame.Angles(0, sx * math.rad(-15), 0),
 			accentCol, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
+		addEyeCatchlight(model, "DragonEyeGlint", b, sx * b * 0.31, hY + b * 0.075, hZ - b * 0.50)
 
 		-- 4-Segment Swept S-Curved Dragon Horns
 		local hornBaseCF = CFrame.new(sx * b * 0.26, hY + b * 0.28, hZ + b * 0.14)
@@ -310,8 +316,8 @@ local function buildDragonRig(model: Model, petKey: string, b: number, w: number
 	local shoulderOff = Vector3.new(b * 0.44, b * 0.40, -b * 0.32)
 	local elbowLen = w * 0.44
 	local handLen = w * 0.80
-	local memMat = if petKey == "void_dragon" then Enum.Material.Glass else Enum.Material.SmoothPlastic
-	local memTrans = if petKey == "void_dragon" then 0.24 else 0.10
+	local memMat = if petKey == "void_dragon" or petKey == "dragon" then Enum.Material.Glass else Enum.Material.SmoothPlastic
+	local memTrans = if petKey == "void_dragon" then 0.24 elseif petKey == "dragon" then 0.18 else 0.10
 
 	for idx, side in ipairs({ 1, -1 }) do
 		local innerPieces: { ArticulatedPiece } = {}
@@ -466,6 +472,7 @@ local function buildCompanionRig(model: Model, petKey: string, species: string, 
 		for _, sx in ipairs({ -1, 1 }) do
 			SculptUtil.makeOrganicPart(model, "FaeEye", Vector3.new(b * 0.13, b * 0.13, b * 0.13),
 				CFrame.new(sx * b * 0.16, b * 0.88, -b * 0.44), accentCol, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
+			addEyeCatchlight(model, "FaeEyeGlint", b, sx * b * 0.14, b * 0.91, -b * 0.50)
 		end
 	elseif species == "wolf" then
 		-- Crystal Frost Fur Ruff via SculptUtil.buildCrystalSpire
@@ -489,6 +496,7 @@ local function buildCompanionRig(model: Model, petKey: string, species: string, 
 				accentCol, Enum.Material.Neon)
 			SculptUtil.makeOrganicPart(model, "WolfEye", Vector3.new(b * 0.14, b * 0.14, b * 0.18),
 				CFrame.new(sx * b * 0.24, b * 0.72, -b * 1.44), accentCol, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
+			addEyeCatchlight(model, "WolfEyeGlint", b, sx * b * 0.22, b * 0.75, -b * 1.52)
 		end
 	else
 		-- Owl, Griffin, Phoenix: Contoured Breast Shield + Hooked Raptor Beak + Curved Horns/Crest
@@ -511,6 +519,8 @@ local function buildCompanionRig(model: Model, petKey: string, species: string, 
 			SculptUtil.makeOrganicPart(model, "RaptorEye", Vector3.new(b * 0.18, b * 0.18, b * 0.15),
 				CFrame.new(sx * b * 0.24, headY + b * 0.08, headZ - b * 0.34),
 				accentCol, Enum.Material.Neon, Enum.MeshType.Sphere, nil)
+			addEyeCatchlight(model, "RaptorEyeGlint", b,
+				sx * b * 0.21, headY + b * 0.11, headZ - b * 0.42)
 			if species == "owl" then
 				makePart(model, "FacialDisc", Vector3.new(b * 0.36, b * 0.36, b * 0.10),
 					CFrame.new(sx * b * 0.22, headY + b * 0.06, headZ - b * 0.29),

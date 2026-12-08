@@ -887,6 +887,41 @@ local function buildPublicWorlds()
 				worldCfg.themeColor, Enum.Material.Neon, false)
 		end
 
+		-- Dedicated Dragon Sanctuary landmark on the DRAGONS public island.
+		if worldCfg.id == "DRAGONS" then
+			local monumentCenter = Vector3.new(c.X, topY, c.Z - 4)
+			makePart(m, "SanctuaryMonumentBase", Vector3.new(11, 0.9, 9),
+				CFrame.new(monumentCenter + Vector3.new(0, 0.45, 0)),
+				GameConfig.Visual.stoneDark, Enum.Material.Slate, true)
+			makePart(m, "SanctuaryMonumentStep", Vector3.new(8.6, 0.5, 6.8),
+				CFrame.new(monumentCenter + Vector3.new(0, 1.15, 0)),
+				GameConfig.Visual.cream, Enum.Material.Marble, true)
+			for _, side in ipairs({ -1, 1 }) do
+				makePart(m, "SanctuaryPillar", Vector3.new(1.15, 5, 1.15),
+					CFrame.new(monumentCenter + Vector3.new(side * 3.1, 3.8, 0)),
+					GameConfig.Visual.cream, Enum.Material.Marble, false)
+				local wing = Instance.new("WedgePart")
+				wing.Name = "SanctuaryWing"
+				wing.Size = Vector3.new(1.1, 3.6, 1.2)
+				wing.CFrame = CFrame.new(monumentCenter + Vector3.new(side * 4.65, 4.25, 0))
+					* CFrame.Angles(0, 0, math.rad(side * -28))
+				wing.Color = GameConfig.Visual.gold
+				wing.Material = Enum.Material.Metal
+				wing.Anchored = true
+				wing.CanCollide = false
+				wing.Parent = m
+			end
+			makePart(m, "SanctuaryLintel", Vector3.new(8.2, 1, 1.1),
+				CFrame.new(monumentCenter + Vector3.new(0, 6.1, 0)),
+				GameConfig.Visual.stoneDark, Enum.Material.Slate, false)
+			makePart(m, "SanctuaryGoldInlay", Vector3.new(8.4, 0.16, 1.18),
+				CFrame.new(monumentCenter + Vector3.new(0, 6.68, 0)),
+				GameConfig.Visual.gold, Enum.Material.Metal, false)
+			SculptUtil.buildCrystalSpire(m, "SanctuaryHeart",
+				CFrame.new(monumentCenter + Vector3.new(0, 1.45, 0)),
+				1.45, 4.6, worldCfg.themeColor, Enum.Material.Glass, 0.12)
+		end
+
 		-- Featured Signboard
 		local sign = makePart(m, "WorldSign", Vector3.new(14, 3.6, 0.7),
 			CFrame.new(c.X, topY + 6.5, c.Z - 14),

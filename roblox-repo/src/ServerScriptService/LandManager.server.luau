@@ -264,6 +264,22 @@ local function buildRegion(slot: any)
 
 	local halfX = slot.size.X / 2
 	local halfZ = slot.size.Z / 2
+
+	-- A thin basalt ledge around each expansion island adds a visible cliff seam.
+	local ledgeY = slot.center.Y - 4.5
+	local ledgeOffsetX = halfX - 1
+	local ledgeOffsetZ = halfZ - 1
+	local ledgeSpanX = math.max(8, slot.size.X - 14)
+	local ledgeSpanZ = math.max(8, slot.size.Z - 14)
+	for _, side in ipairs({ -1, 1 }) do
+		decorPart(region, "BasaltCliffLedge", Vector3.new(4, 0.65, ledgeSpanZ),
+			CFrame.new(slot.center.X + side * ledgeOffsetX, ledgeY, slot.center.Z),
+			GameConfig.Visual.stoneDark, Enum.Material.Basalt, false)
+		decorPart(region, "BasaltCliffLedge", Vector3.new(ledgeSpanX, 0.65, 4),
+			CFrame.new(slot.center.X, ledgeY, slot.center.Z + side * ledgeOffsetZ),
+			GameConfig.Visual.stoneDark, Enum.Material.Basalt, false)
+	end
+
 	for index = 1, 28 do
 		local angle = (index - 1) * (math.pi * 2 / 28)
 		local radius = math.min(halfX, halfZ) - 2

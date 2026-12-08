@@ -1,0 +1,7 @@
+# Procedural conservatory handoff materials
+newmtl glass
+Kd 0.62000 0.84000 0.93000
+Ks 0.0800 0.0800 0.0800
+Ns 78.72
+d 0.42
+illum 2

@@ -729,7 +729,7 @@ local function ensureMixer()
 			productName .. "Jar",
 			Vector3.new(0.85, 0.85, 0.85),
 			center + Vector3.new(x, 2.05, 0),
-			if index == 1 then Color3.fromRGB(255, 210, 90) else Color3.fromRGB(240, 140, 180),
+			if index == 1 then GameConfig.Visual.gold else GameConfig.Visual.blush,
 			Enum.Material.Glass,
 			Enum.PartType.Ball,
 			nil
@@ -868,6 +868,21 @@ local function ensureCart()
 	canopyCenterStripe.Anchored = false
 	canopyCenterStripe.Parent = cartModel
 	weldPartToBody(canopyCenterStripe)
+
+	-- Fine forest-green pinstripes finish the berry-and-ivory market canopy.
+	for _, stripeX in ipairs({ -1.25, 1.25 }) do
+		local pinstripe = Instance.new("Part")
+		pinstripe.Name = "CanopyPinstripe"
+		pinstripe.Size = Vector3.new(0.14, 0.34, 9.04)
+		pinstripe.CFrame = body.CFrame * CFrame.new(stripeX, 4.63, 0)
+		pinstripe.Material = Enum.Material.Fabric
+		pinstripe.Color = GameConfig.Palette.forestGreenDeep
+		pinstripe.CanCollide = false
+		pinstripe.Anchored = false
+		pinstripe.Massless = true
+		pinstripe.Parent = cartModel
+		weldPartToBody(pinstripe)
+	end
 
 	-- Dark-bronze canopy support poles + dual warm front carriage lamps
 	for _, pole in ipairs({

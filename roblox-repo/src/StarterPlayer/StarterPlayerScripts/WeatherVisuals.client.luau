@@ -58,6 +58,8 @@ local function buildButterfly(color: Color3): Model
 	body.Material = Enum.Material.SmoothPlastic
 	body.Color = Color3.fromRGB(60, 40, 30)
 	body.CanCollide = false
+	body.CanTouch = false
+	body.CanQuery = false
 	body.Anchored = true
 	body.Parent = model
 	model.PrimaryPart = body
@@ -72,6 +74,8 @@ local function buildButterfly(color: Color3): Model
 		wing.Material = Enum.Material.SmoothPlastic
 		wing.Color = color
 		wing.CanCollide = false
+		wing.CanTouch = false
+		wing.CanQuery = false
 		wing.Anchored = true
 		wing.Parent = model
 	end
@@ -146,6 +150,8 @@ local function spawnDroplet(x: number, y: number, z: number, color: Color3)
 	droplet.Material = Enum.Material.Neon
 	droplet.Color = color
 	droplet.CanCollide = false
+	droplet.CanTouch = false
+	droplet.CanQuery = false
 	droplet.Anchored = true
 	droplet.Parent = Workspace
 	local targetY = GameConfig.World.islandTopY - 2
@@ -161,8 +167,8 @@ end
 local function startRain(color: Color3)
 	return spawnEffectTask(function()
 		while true do
-			for _ = 1, 12 do
-				local x = math.random(-60, 60)
+		for _ = 1, 4 do
+			local x = math.random(-60, 60)
 				local z = math.random(-60, 60)
 				spawnDroplet(x, GameConfig.World.islandTopY + 40, z, color)
 			end
@@ -181,6 +187,8 @@ local function spawnStar(x: number, z: number)
 	star.Material = Enum.Material.Neon
 	star.Color = STAR_COLORS[math.random(1, #STAR_COLORS)]
 	star.CanCollide = false
+	star.CanTouch = false
+	star.CanQuery = false
 	star.Anchored = true
 	star.Parent = Workspace
 	-- Sparkle glow
@@ -221,6 +229,8 @@ local function startSun()
 	glow.Color = Color3.fromRGB(255, 225, 150)
 	glow.Transparency = 0.2
 	glow.CanCollide = false
+	glow.CanTouch = false
+	glow.CanQuery = false
 	glow.Anchored = true
 	glow.Parent = sun
 
@@ -238,6 +248,8 @@ local function startSun()
 		ray.Color = Color3.fromRGB(255, 235, 170)
 		ray.Transparency = 0.45
 		ray.CanCollide = false
+		ray.CanTouch = false
+		ray.CanQuery = false
 		ray.Anchored = true
 		ray.Parent = rayFolder
 	end
@@ -285,7 +297,6 @@ local function applyLightingAtmosphere(weatherType: string)
 	if not machine then
 		return
 	end
-	local fogEnd = if lookupKey == "DefaultSky" then 1400 else 920
 	TweenService:Create(
 		Lighting,
 		TweenInfo.new(1.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
@@ -295,7 +306,7 @@ local function applyLightingAtmosphere(weatherType: string)
 			Ambient = machine.ambient,
 			OutdoorAmbient = machine.outdoor,
 			FogColor = machine.fogColor,
-			FogEnd = fogEnd,
+			FogEnd = machine.fogEnd,
 		}
 	):Play()
 end
@@ -312,11 +323,9 @@ local function applyEffect(weatherType: string)
 		startRain(RAIN_COLOR)
 		spawnEffectTask(function()
 			while currentEffect == "DoubleRain" do
-				for _ = 1, 2 do
-					local x = math.random(-60, 60)
-					local z = math.random(-60, 60)
-					spawnDroplet(x, GameConfig.World.islandTopY + 40, z, RAIN_COLOR)
-				end
+				local x = math.random(-60, 60)
+				local z = math.random(-60, 60)
+				spawnDroplet(x, GameConfig.World.islandTopY + 40, z, RAIN_COLOR)
 				task.wait(0.15)
 			end
 		end)
@@ -325,7 +334,12 @@ local function applyEffect(weatherType: string)
 		-- spawn a second batch of different colors for rainbow feel
 		spawnEffectTask(function()
 			while currentEffect == "RainbowRain" do
-				for _, color in ipairs(GameConfig.Visual.bridge) do
+				for _, color in ipairs({
+					GameConfig.Visual.bridge[1],
+					GameConfig.Visual.bridge[3],
+					GameConfig.Visual.bridge[5],
+					GameConfig.Visual.bridge[7],
+				}) do
 					local x = math.random(-60, 60)
 					local z = math.random(-60, 60)
 					spawnDroplet(x, GameConfig.World.islandTopY + 40, z, color)
