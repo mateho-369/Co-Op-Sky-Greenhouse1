@@ -653,14 +653,15 @@ local function updateVisual(plot: Part, cropName: string?, growth: number, water
 		state.crop = cropModel
 		local proxy = Instance.new("Part")
 		proxy.Name = "CropTapProxy"
-		proxy.Size = Vector3.new(plot.Size.X, 0.35, plot.Size.Z)
-		proxy.CFrame = plot.CFrame * CFrame.new(0, plot.Size.Y / 2 + 0.2, 0)
+		local tapHeight = if stage == 1 then 1.4 elseif stage == 2 then 2.6 else 4.2
+		proxy.Size = Vector3.new(2.2, tapHeight, 2.2)
+		proxy.CFrame = plot.CFrame * CFrame.new(0, plot.Size.Y / 2 + tapHeight / 2, 0)
 		proxy.Transparency = 1
 		proxy.Anchored = true
 		proxy.CanCollide = false
 		proxy.CanTouch = false
+		proxy.CastShadow = false
 		proxy.CanQuery = true
-		proxy:SetAttribute("GardenPlotName", plot.Name)
 		proxy.Parent = plot
 		state.cropTapProxy = proxy
 		state.lastStage = stage
@@ -813,11 +814,6 @@ local function plotFromHit(instance: Instance?): Part?
 	local folder = Workspace:FindFirstChild("GardenPlots")
 	if not folder or not instance then
 		return nil
-	end
-	if instance.Name == "CropTapProxy" then
-		local plotName = instance:GetAttribute("GardenPlotName")
-		local mappedPlot = if type(plotName) == "string" then folder:FindFirstChild(plotName) else nil
-		if mappedPlot and mappedPlot:IsA("BasePart") then return mappedPlot end
 	end
 	local candidate = instance
 	while candidate and candidate ~= folder do

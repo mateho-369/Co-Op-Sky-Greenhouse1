@@ -670,8 +670,9 @@ local hideHudMenuBtn = makeButton(sideMenu, "👁 Hide HUD", UDim2.new(1, 0, 0, 
 local closeMenuBtn = makeButton(sideMenu, "✕ Close Menu",     UDim2.new(1, 0, 0, 38), UDim2.new(), THEME.crimson, THEME.white, 14, 9)
 local compactInfoLbl = makeLabel(sideMenu, "", UDim2.new(1, -20, 0, 38), UDim2.new(0, 10, 0, 8), THEME.cream, 12, Enum.Font.GothamBold, Enum.TextXAlignment.Left)
 compactInfoLbl.TextWrapped = true
+compactInfoLbl.TextTruncate = Enum.TextTruncate.AtEnd
 local giftsMenuBtn = makeButton(sideMenu, "🎁 Daily Gifts", UDim2.new(1, 0, 0, 38), UDim2.new(), THEME.slateCard, THEME.cream, 14, 9, THEME.gold)
-giftsMenuBtn.LayoutOrder = 7; giftsMenuBtn.ZIndex = 21
+giftsMenuBtn.LayoutOrder = 6; giftsMenuBtn.ZIndex = 21
 giftsMenuBtn.Visible = false
 compactInfoLbl.LayoutOrder = 0; compactInfoLbl.ZIndex = 21
 teamMenuBtn.LayoutOrder = 1; teamMenuBtn.ZIndex = 21
@@ -681,7 +682,7 @@ storyMenuBtn.LayoutOrder = 4; storyMenuBtn.ZIndex = 21
 storyMenuBtn.Visible = false
 hideHudMenuBtn.LayoutOrder = 5; hideHudMenuBtn.ZIndex = 21
 hideHudMenuBtn.Visible = false
-closeMenuBtn.LayoutOrder = 6; closeMenuBtn.ZIndex = 21
+closeMenuBtn.LayoutOrder = 7; closeMenuBtn.ZIndex = 21
 
 -- ── Modal Overlay ────────────────────────────────────────────────────────────
 
