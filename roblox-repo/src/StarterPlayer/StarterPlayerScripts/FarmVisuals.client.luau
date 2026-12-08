@@ -30,6 +30,7 @@ local plotVisuals: {
 		lastMutation: string?,
 		lastStage: number?,
 		wasWatered: boolean,
+		cropTapProxy: Part?,
 	},
 } = {}
 
@@ -583,8 +584,18 @@ local function updateVisual(plot: Part, cropName: string?, growth: number, water
 			lastMutation = nil,
 			lastStage = nil,
 			wasWatered = false,
+			cropTapProxy = nil,
 		}
 		plotVisuals[plot] = state
+		plot.Destroying:Connect(function()
+			local current = plotVisuals[plot]
+			if current then
+				if current.cropTapProxy then current.cropTapProxy:Destroy() end
+				if current.crop then current.crop:Destroy() end
+				if current.ring then current.ring:Destroy() end
+				plotVisuals[plot] = nil
+			end
+		end)
 	end
 
 	local plotLabel = plot:FindFirstChild("PlotLabel")
@@ -592,6 +603,10 @@ local function updateVisual(plot: Part, cropName: string?, growth: number, water
 		if state.crop then
 			state.crop:Destroy()
 			state.crop = nil
+		end
+		if state.cropTapProxy then
+			state.cropTapProxy:Destroy()
+			state.cropTapProxy = nil
 		end
 		if state.ring then state.ring.Enabled = false end
 		if plotLabel and plotLabel:IsA("BillboardGui") then
@@ -619,6 +634,7 @@ local function updateVisual(plot: Part, cropName: string?, growth: number, water
 	local rebuilt = not cropModel or state.lastStage ~= stage
 	if rebuilt then
 		if cropModel then cropModel:Destroy() end
+		if state.cropTapProxy then state.cropTapProxy:Destroy() end
 		cropModel = buildCropModel(cropName, mutation, stage)
 		cropModel.Parent = plot
 		-- Parts are authored around the world origin, so move the whole model up
@@ -635,6 +651,19 @@ local function updateVisual(plot: Part, cropName: string?, growth: number, water
 		scaleValue.Parent = cropModel
 		cropModel:ScaleTo(0.1)
 		state.crop = cropModel
+		local proxy = Instance.new("Part")
+		proxy.Name = "CropTapProxy"
+		local tapHeight = if stage == 1 then 1.4 elseif stage == 2 then 2.6 else 4.2
+		proxy.Size = Vector3.new(2.2, tapHeight, 2.2)
+		proxy.CFrame = plot.CFrame * CFrame.new(0, plot.Size.Y / 2 + tapHeight / 2, 0)
+		proxy.Transparency = 1
+		proxy.Anchored = true
+		proxy.CanCollide = false
+		proxy.CanTouch = false
+		proxy.CastShadow = false
+		proxy.CanQuery = true
+		proxy.Parent = plot
+		state.cropTapProxy = proxy
 		state.lastStage = stage
 		local pop = TweenService:Create(
 			scaleValue,
