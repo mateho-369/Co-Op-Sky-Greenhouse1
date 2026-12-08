@@ -371,6 +371,115 @@ local function makeItemBadge(
 	return box
 end
 
+-- Live rotating 3D ViewportFrame miniature for Pet & Boss shop cards
+local function make3DPreviewBadge(
+	parent: Instance,
+	kind: string,
+	rarity: string,
+	primaryColor: Color3?,
+	accentColor: Color3?,
+	tagText: string?,
+	pos: UDim2,
+	boxSize: number?
+): Frame
+	local sz = boxSize or 52
+	local rCol = RARITY_COLORS[rarity] or THEME.emerald
+	local bodyCol = primaryColor or rCol
+	local glowCol = accentColor or THEME.gold
+	local darkBg = Color3.new(rCol.R * 0.20 + 0.05, rCol.G * 0.20 + 0.05, rCol.B * 0.22 + 0.07)
+	local box = makeFrame(parent, UDim2.fromOffset(sz, sz), pos, darkBg, 0, 12, rCol, if sz >= 80 then 2.4 else 1.8, 0.12)
+
+	local vp = Instance.new("ViewportFrame")
+	vp.Size = UDim2.fromScale(1, if tagText and tagText ~= "" then 0.78 else 1)
+	vp.BackgroundTransparency = 1
+	vp.Ambient = Color3.fromRGB(190, 200, 210)
+	vp.LightColor = Color3.fromRGB(255, 248, 232)
+	vp.LightDirection = Vector3.new(-0.5, -0.7, -0.5)
+	vp.Parent = box
+
+	local world = Instance.new("WorldModel")
+	world.Parent = vp
+
+	local model = Instance.new("Model")
+	model.Parent = world
+
+	local function vpPart(name: string, size: Vector3, cf: CFrame, col: Color3, mat: Enum.Material, meshType: Enum.MeshType?)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = cf
+		p.Color = col
+		p.Material = mat
+		p.Anchored = true
+		p.CanCollide = false
+		if meshType then
+			local m = Instance.new("SpecialMesh")
+			m.MeshType = meshType
+			m.Parent = p
+		end
+		p.Parent = model
+		return p
+	end
+
+	if kind == "boss" then
+		vpPart("Torso", Vector3.new(1.5, 1.4, 1.1), CFrame.new(0, -0.1, 0), bodyCol, Enum.Material.Basalt, Enum.MeshType.Sphere)
+		vpPart("Core", Vector3.new(0.65, 0.65, 0.65), CFrame.new(0, -0.05, -0.45), glowCol, Enum.Material.Neon, Enum.MeshType.Sphere)
+		vpPart("Head", Vector3.new(0.85, 0.85, 0.85), CFrame.new(0, 0.82, -0.1), bodyCol, Enum.Material.Basalt, Enum.MeshType.Head)
+		for _, sx in ipairs({ -1, 1 }) do
+			vpPart("Horn", Vector3.new(0.26, 0.82, 0.26),
+				CFrame.new(sx * 0.42, 1.25, 0.05) * CFrame.Angles(math.rad(-18), 0, -sx * math.rad(22)),
+				glowCol, Enum.Material.Neon, Enum.MeshType.Sphere)
+			vpPart("Shoulder", Vector3.new(0.75, 0.65, 0.75), CFrame.new(sx * 0.95, 0.35, 0), bodyCol, Enum.Material.Slate, Enum.MeshType.Sphere)
+		end
+	elseif kind == "dragon" or kind == "phoenix" or kind == "owl" or kind == "griffin" then
+		vpPart("Body", Vector3.new(1.0, 0.9, 1.35), CFrame.new(0, -0.15, 0.1), bodyCol, Enum.Material.SmoothPlastic, Enum.MeshType.Sphere)
+		vpPart("Head", Vector3.new(0.78, 0.68, 0.88), CFrame.new(0, 0.58, -0.58), bodyCol, Enum.Material.SmoothPlastic, Enum.MeshType.Head)
+		vpPart("Snout", Vector3.new(0.45, 0.34, 0.65), CFrame.new(0, 0.48, -0.96), bodyCol, Enum.Material.SmoothPlastic, Enum.MeshType.Sphere)
+		for _, sx in ipairs({ -1, 1 }) do
+			vpPart("Eye", Vector3.new(0.14, 0.14, 0.18), CFrame.new(sx * 0.24, 0.64, -0.92), glowCol, Enum.Material.Neon, Enum.MeshType.Sphere)
+			vpPart("Horn", Vector3.new(0.14, 0.52, 0.16),
+				CFrame.new(sx * 0.24, 1.0, -0.45) * CFrame.Angles(math.rad(-25), 0, -sx * math.rad(16)),
+				glowCol, Enum.Material.Metal, Enum.MeshType.Sphere)
+			vpPart("Wing", Vector3.new(1.15, 0.08, 0.82),
+				CFrame.new(sx * 0.95, 0.28, 0.15) * CFrame.Angles(0, sx * math.rad(-14), sx * math.rad(22)),
+				glowCol, Enum.Material.Glass, Enum.MeshType.Sphere)
+		end
+	else
+		vpPart("Body", Vector3.new(1.0, 0.95, 1.25), CFrame.new(0, -0.15, 0.05), bodyCol, Enum.Material.SmoothPlastic, Enum.MeshType.Sphere)
+		vpPart("Head", Vector3.new(0.82, 0.78, 0.82), CFrame.new(0, 0.62, -0.48), bodyCol, Enum.Material.SmoothPlastic, Enum.MeshType.Head)
+		for _, sx in ipairs({ -1, 1 }) do
+			vpPart("Eye", Vector3.new(0.15, 0.15, 0.15), CFrame.new(sx * 0.22, 0.68, -0.84), glowCol, Enum.Material.Neon, Enum.MeshType.Sphere)
+			vpPart("EarOrWing", Vector3.new(0.32, 0.56, 0.24),
+				CFrame.new(sx * 0.34, 1.05, -0.38) * CFrame.Angles(0, 0, -sx * math.rad(16)),
+				glowCol, Enum.Material.Neon, Enum.MeshType.Sphere)
+		end
+	end
+
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 36
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+
+	local angle = math.random() * math.pi * 2
+	local conn = RunService.RenderStepped:Connect(function(dt: number)
+		angle += dt * 1.15
+		local r = 3.55
+		cam.CFrame = CFrame.lookAt(Vector3.new(math.sin(angle) * r, 0.85, math.cos(angle) * r), Vector3.new(0, 0.18, -0.1))
+	end)
+	vp.Destroying:Connect(function()
+		conn:Disconnect()
+	end)
+
+	if tagText and tagText ~= "" then
+		local t = makeLabel(box, tagText, UDim2.new(1, -4, 0, 15), UDim2.new(0, 2, 1, -16), THEME.white, 10, Enum.Font.GothamBold)
+		t.BackgroundColor3 = rCol
+		t.BackgroundTransparency = 0.05
+		t.ZIndex = 3
+		Instance.new("UICorner", t).CornerRadius = UDim.new(0, 5)
+	end
+	return box
+end
+
 -- ── ScreenGui ────────────────────────────────────────────────────────────────
 
 local gui = Instance.new("ScreenGui")
@@ -1559,7 +1668,7 @@ local function buildBossModal()
 		if not bCfg then continue end
 		local row = makeFrame(scrollFrame, UDim2.new(1, 0, 0, 82), UDim2.new(), THEME.white, 0, 12, THEME.hairline, 1.2, 0)
 		row.LayoutOrder = idx
-		makeItemBadge(row, bCfg.icon, bCfg.rarity, bCfg.coreColor, "BOSS", UDim2.new(0, 10, 0.5, -26))
+		make3DPreviewBadge(row, "boss", bCfg.rarity, bCfg.bodyColor, bCfg.coreColor, "BOSS", UDim2.new(0, 10, 0.5, -26))
 		makeLabel(row, bCfg.name .. " (" .. bCfg.rarity .. ")", UDim2.new(1, -235, 0, 24), UDim2.new(0, 72, 0, 10), THEME.ink, 16, Enum.Font.GothamBold, Enum.TextXAlignment.Left)
 		makeLabel(row, "HP: " .. formatNumber(bCfg.maxHp) .. " · Reward: +" .. formatNumber(bCfg.coinReward) .. "c +" .. tostring(bCfg.gemReward) .. "💎 + Guardian Cores",
 			UDim2.new(1, -235, 0, 32), UDim2.new(0, 72, 0, 38), THEME.mutedInk, 12, Enum.Font.GothamMedium, Enum.TextXAlignment.Left)
@@ -2018,7 +2127,7 @@ buildPetShop = function()
 			if isActive then THEME.emerald else THEME.hairline, 1.3, 0)
 		row.LayoutOrder = index + 1
 
-		makeItemBadge(row, petType.icon or "🐉", petType.rarity or "Rare", petType.bodyColor,
+		make3DPreviewBadge(row, petType.species or "dragon", petType.rarity or "Rare", petType.bodyColor, petType.accentColor or petType.wingColor,
 			if owned then ("Lv." .. tostring(pLv)) else string.upper(string.sub(petType.rarity or "PET", 1, 4)),
 			UDim2.new(0, 10, 0.5, -26))
 		makeLabel(row, petType.name .. (if isActive then " · Flying" else ""),
@@ -3018,14 +3127,77 @@ if landUpdatedRemote and landUpdatedRemote:IsA("RemoteEvent") then
 	end)
 end
 
+local activeAdoptCard: Frame? = nil
+local function showPetAdoptionBanner(petKey: string)
+	local petType = GameConfig.GetPetType(petKey)
+	if not petType then return end
+	if activeAdoptCard and activeAdoptCard.Parent then
+		activeAdoptCard:Destroy()
+	end
+
+	local rCol = RARITY_COLORS[petType.rarity or "Rare"] or THEME.gold
+	local card = makeFrame(gui, UDim2.fromOffset(380, 138), UDim2.new(0.5, -190, 0, 84), THEME.slateCard, 0.04, 18, rCol, 2.5, 0.05)
+	card.ZIndex = 40
+	activeAdoptCard = card
+
+	local scale = Instance.new("UIScale", card)
+	scale.Scale = 0.72
+	TweenService:Create(scale, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+	make3DPreviewBadge(
+		card,
+		petType.species or "dragon",
+		petType.rarity or "Rare",
+		petType.bodyColor,
+		petType.accentColor or petType.wingColor,
+		string.upper(petType.rarity or "PET"),
+		UDim2.new(0, 14, 0.5, -52),
+		104
+	)
+
+	makeLabel(card, "✨ COMPANION ADOPTED!", UDim2.new(1, -138, 0, 20), UDim2.new(0, 130, 0, 12), rCol, 11, Enum.Font.GothamBlack, Enum.TextXAlignment.Left)
+	makeLabel(card, petType.name, UDim2.new(1, -138, 0, 26), UDim2.new(0, 130, 0, 32), THEME.cream, 18, Enum.Font.GothamBlack, Enum.TextXAlignment.Left)
+	local statsText = string.format("+%d%% All Coins  •  %d Boss DPS", math.floor((petType.coinBonus or 0) * 100), petType.bossDps or 0)
+	makeLabel(card, statsText, UDim2.new(1, -138, 0, 20), UDim2.new(0, 130, 0, 60), Color3.fromRGB(162, 236, 188), 12, Enum.Font.GothamSemibold, Enum.TextXAlignment.Left)
+
+	local okBtn = makeButton(card, "AWESOME! ✓", UDim2.new(0, 134, 0, 34), UDim2.new(0, 130, 0, 90), THEME.emerald, THEME.white, 13, 10, rCol)
+	okBtn.ZIndex = 41
+	okBtn.MouseButton1Click:Connect(function()
+		if card.Parent then card:Destroy() end
+	end)
+
+	ClientAudio.PlayCombo("cashout", 0.9, 1.05, 4)
+
+	task.delay(5.5, function()
+		if card.Parent and card == activeAdoptCard then
+			local fadeOut = TweenService:Create(scale, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.85 })
+			fadeOut:Play()
+			fadeOut.Completed:Wait()
+			if card.Parent then card:Destroy() end
+		end
+	end)
+end
+
 local petUpdatedRemote = ClientRemotes.Get("PetUpdated")
 if petUpdatedRemote and petUpdatedRemote:IsA("RemoteEvent") then
 	(petUpdatedRemote :: RemoteEvent).OnClientEvent:Connect(function(payload: any)
 		if type(payload) ~= "table" then return end
+		local newlyKey: string? = if type(payload.newlyAdopted) == "string" then payload.newlyAdopted else nil
+		if not newlyKey and type(payload.pets) == "table" then
+			for k, owned in pairs(payload.pets) do
+				if owned == true and not playerData.pets[k] then
+					newlyKey = k
+					break
+				end
+			end
+		end
 		if type(payload.pets) == "table" then playerData.pets = payload.pets end
 		if type(payload.petLevels) == "table" then playerData.petLevels = payload.petLevels end
 		if type(payload.activePet) == "string" or payload.activePet == nil then
 			playerData.activePet = payload.activePet
+		end
+		if newlyKey then
+			showPetAdoptionBanner(newlyKey)
 		end
 		if currentModal == "petshop" then buildPetShop() end
 	end)

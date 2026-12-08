@@ -11,6 +11,8 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local AssetIds = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("AssetIds"))
+local AssetLoader = require(script.Parent:WaitForChild("AssetLoader"))
 local RemoteManager = require(script.Parent:WaitForChild("RemoteManager"))
 local DataManager = require(script.Parent:WaitForChild("DataManager"))
 local TeamSessionManager = require(script.Parent:WaitForChild("TeamSessionManager"))
@@ -847,10 +849,30 @@ end
 local function ensureGreenhouseRoof()
 	local old = Workspace:FindFirstChild("GreenhouseRoof")
 	if old then old:Destroy() end
-	local roof = Instance.new("Model")
-	roof.Name = "GreenhouseRoof"
 	local topY = GameConfig.World.islandTopY
 	local gridCenter = Vector3.new(GameConfig.Plots.center.X, topY, GameConfig.Plots.center.Z - 24)
+
+	-- Use owner-imported Studio Conservatory MeshPart model when configured
+	local customModel = AssetLoader.TrySpawnModel("Conservatory", AssetIds.Conservatory.Model)
+	if customModel then
+		customModel.Name = "GreenhouseRoof"
+		for _, desc in ipairs(customModel:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc.Anchored = true
+				desc.CanQuery = false
+				desc.CanTouch = false
+				if desc.Transparency > 0.05 or desc.Material == Enum.Material.Glass then
+					desc.CanCollide = false
+				end
+			end
+		end
+		customModel:PivotTo(CFrame.new(gridCenter))
+		customModel.Parent = Workspace
+		return
+	end
+
+	local roof = Instance.new("Model")
+	roof.Name = "GreenhouseRoof"
 	local spanX = 48
 	local spanZ = 24
 	local eaveH = 9.5

@@ -7,9 +7,13 @@
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local AssetIds = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("AssetIds"))
+local AssetLoader = require(script.Parent:WaitForChild("AssetLoader"))
 local RemoteManager = require(script.Parent:WaitForChild("RemoteManager"))
 local DataManager = require(script.Parent:WaitForChild("DataManager"))
 local SculptUtil = require(script.Parent:WaitForChild("SculptUtil"))
@@ -41,7 +45,10 @@ type PetRuntime = {
 	model: Model,
 	wings: { WingAssembly },
 	tailSegs: { TailSegment },
+	orbitGem: Part?,
 	flapPhase: number,
+	celebrateUntil: number,
+	lastHappyTick: number,
 }
 
 local pets: { [Player]: PetRuntime } = {}
@@ -62,7 +69,7 @@ local function computePetDps(player: Player, petKey: string?): number
 	return math.floor((petType.bossDps or 15) * (1 + (lv - 1) * 0.14))
 end
 
-local function pushPetState(player: Player)
+local function pushPetState(player: Player, newlyAdopted: string?)
 	local data = DataManager.GetData(player)
 	if not data then return end
 	player:SetAttribute("ActivePetDps", computePetDps(player, data.activePet))
@@ -72,6 +79,7 @@ local function pushPetState(player: Player)
 			pets = data.pets,
 			activePet = data.activePet,
 			petLevels = data.petLevels,
+			newlyAdopted = newlyAdopted,
 		})
 	end
 end
@@ -96,6 +104,8 @@ local function makePart(
 	if transparency then p.Transparency = transparency end
 	p.Anchored = true
 	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
 	p.CastShadow = false
 	p.Parent = parent
 	return p
@@ -119,9 +129,57 @@ local function makeWedge(
 	if transparency then w.Transparency = transparency end
 	w.Anchored = true
 	w.CanCollide = false
+	w.CanTouch = false
+	w.CanQuery = false
 	w.CastShadow = false
 	w.Parent = parent
 	return w
+end
+
+local function spawnPetSummonVfx(pos: Vector3, color: Color3)
+	local ring = Instance.new("Part")
+	ring.Name = "PetSummonRing"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.24, 1.5, 1.5)
+	ring.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Material = Enum.Material.Neon
+	ring.Color = color
+	ring.Transparency = 0.2
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanTouch = false
+	ring.CanQuery = false
+	ring.CastShadow = false
+	ring.Parent = Workspace
+	TweenService:Create(
+		ring,
+		TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(0.12, 9.5, 9.5), Transparency = 1 }
+	):Play()
+	Debris:AddItem(ring, 0.6)
+
+	for i = 1, 6 do
+		local ang = (i / 6) * math.pi * 2
+		local sp = Instance.new("Part")
+		sp.Name = "PetSummonSpark"
+		sp.Shape = Enum.PartType.Ball
+		sp.Size = Vector3.new(0.35, 0.35, 0.35)
+		sp.Material = Enum.Material.Neon
+		sp.Color = color
+		sp.Position = pos + Vector3.new(math.cos(ang) * 1.4, 0.3, math.sin(ang) * 1.4)
+		sp.Anchored = true
+		sp.CanCollide = false
+		sp.CanTouch = false
+		sp.CanQuery = false
+		sp.CastShadow = false
+		sp.Parent = Workspace
+		TweenService:Create(
+			sp,
+			TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Position = sp.Position + Vector3.new(math.cos(ang) * 1.2, 3.5, math.sin(ang) * 1.2), Transparency = 1, Size = Vector3.new(0.1, 0.1, 0.1) }
+		):Play()
+		Debris:AddItem(sp, 0.55)
+	end
 end
 
 local function addEyeCatchlight(model: Model, name: string, b: number, x: number, y: number, z: number)
@@ -648,33 +706,69 @@ local function buildCompanionRig(model: Model, petKey: string, species: string, 
 	return wings, tailSegs
 end
 
-local function buildPetModel(ownerName: string, petKey: string, petLevel: number): (Model, { WingAssembly }, { TailSegment })
+local function buildPetModel(ownerName: string, petKey: string, petLevel: number): (Model, { WingAssembly }, { TailSegment }, Part?)
 	local petType = GameConfig.GetPetType(petKey)
-	local model = Instance.new("Model")
-	model.Name = "Pet_" .. ownerName
-	model:SetAttribute("PetKey", petKey)
 	local scale = 1 + math.min(0.45, (petLevel - 1) * 0.009)
-	local b = petType.bodySize * scale
-	local w = petType.wingSize * scale
-	local species = petType.species or "dragon"
-	local bodyCol = petType.bodyColor
-	local wingCol = petType.wingColor
 	local accentCol = petType.accentColor or GameConfig.Visual.gold
-	local isAscended = (petKey == "void_dragon" or petLevel >= 15)
 
-	local wings: { WingAssembly }
-	local tailSegs: { TailSegment }
-	if species == "dragon" then
-		wings, tailSegs = buildDragonRig(model, petKey, b, w, bodyCol, wingCol, accentCol, isAscended)
+	local customPet = AssetLoader.TrySpawnModel("Pet_" .. petKey, AssetIds.Pets[petKey])
+	local model: Model
+	local wings: { WingAssembly } = {}
+	local tailSegs: { TailSegment } = {}
+	if customPet then
+		model = customPet
+		model.Name = "Pet_" .. ownerName
+		model:SetAttribute("PetKey", petKey)
+		for _, desc in ipairs(model:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc.Anchored = true
+				desc.CanCollide = false
+				desc.CanTouch = false
+				desc.CanQuery = false
+				desc.CastShadow = false
+			end
+		end
+		model:ScaleTo(scale)
+		model:PivotTo(CFrame.new(0, 0, 0))
 	else
-		wings, tailSegs = buildCompanionRig(model, petKey, species, b, w, bodyCol, wingCol, accentCol, isAscended)
+		model = Instance.new("Model")
+		model.Name = "Pet_" .. ownerName
+		model:SetAttribute("PetKey", petKey)
+		local b = petType.bodySize * scale
+		local w = petType.wingSize * scale
+		local species = petType.species or "dragon"
+		local bodyCol = petType.bodyColor
+		local wingCol = petType.wingColor
+		local isAscended = (petKey == "void_dragon" or petLevel >= 15)
+
+		if species == "dragon" then
+			wings, tailSegs = buildDragonRig(model, petKey, b, w, bodyCol, wingCol, accentCol, isAscended)
+		else
+			wings, tailSegs = buildCompanionRig(model, petKey, species, b, w, bodyCol, wingCol, accentCol, isAscended)
+		end
+	end
+
+	local orbitGem: Part? = nil
+	if petLevel >= 5 or (petType.rarity ~= "Common" and petType.rarity ~= "Uncommon") then
+		local gem = Instance.new("Part")
+		gem.Name = "OrbitStarGem"
+		gem.Size = Vector3.new(0.32, 0.32, 0.32)
+		gem.Color = accentCol
+		gem.Material = Enum.Material.Neon
+		gem.Anchored = true
+		gem.CanCollide = false
+		gem.CanTouch = false
+		gem.CanQuery = false
+		gem.CastShadow = false
+		gem.Parent = model
+		orbitGem = gem
 	end
 
 	model.Parent = Workspace
-	return model, wings, tailSegs
+	return model, wings, tailSegs, orbitGem
 end
 
-local function spawnPet(player: Player, petKey: string)
+local function spawnPet(player: Player, petKey: string, newlyAdopted: string?)
 	local old = pets[player]
 	if old then
 		old.model:Destroy()
@@ -683,16 +777,29 @@ local function spawnPet(player: Player, petKey: string)
 	local petType = GameConfig.GetPetType(petKey)
 	if not petType then return end
 	local lv = math.max(1, DataManager.GetPetLevel(player, petKey))
-	local model, wings, tailSegs = buildPetModel(player.Name, petKey, lv)
+	local model, wings, tailSegs, orbitGem = buildPetModel(player.Name, petKey, lv)
+	local happyAttr = player:GetAttribute("PetHappyTick")
+	local happyNum = if type(happyAttr) == "number" then happyAttr else 0
 	pets[player] = {
 		owner = player,
 		petKey = petKey,
 		model = model,
 		wings = wings,
 		tailSegs = tailSegs,
+		orbitGem = orbitGem,
 		flapPhase = 0,
+		celebrateUntil = os.clock() + 1.0,
+		lastHappyTick = happyNum,
 	}
-	pushPetState(player)
+	local rootPos = (function(): Vector3?
+		local c = player.Character
+		local r = if c then c:FindFirstChild("HumanoidRootPart") else nil
+		return if r and r:IsA("BasePart") then r.Position else nil
+	end)()
+	if rootPos then
+		spawnPetSummonVfx(rootPos + Vector3.new(0, 3.2, 0), petType.accentColor or petType.bodyColor)
+	end
+	pushPetState(player, newlyAdopted)
 	notify(player, petType.name .. " (Lv." .. tostring(lv) .. ") is flying with you!", "Success")
 end
 
@@ -712,23 +819,33 @@ local function getOwnerRoot(player: Player): Vector3?
 end
 
 local function onHeartbeat(dt: number)
+	local now = os.clock()
 	for player, pet in pairs(pets) do
 		local rootPos = getOwnerRoot(player)
 		if rootPos then
-			pet.flapPhase += dt * 9.5
+			local happyAttr = player:GetAttribute("PetHappyTick")
+			if type(happyAttr) == "number" and happyAttr > pet.lastHappyTick then
+				pet.lastHappyTick = happyAttr
+				pet.celebrateUntil = now + 0.85
+			end
+
+			local celebrating = now < pet.celebrateUntil
+			pet.flapPhase += dt * (if celebrating then 15.0 else 9.5)
 			local petType = GameConfig.GetPetType(pet.petKey)
 			local flap = math.sin(pet.flapPhase) * 0.55
 
 			local angle = pet.flapPhase * 0.42
 			local targetX = rootPos.X + math.cos(angle) * petType.orbitRadius
 			local targetZ = rootPos.Z + math.sin(angle) * petType.orbitRadius
-			local targetY = rootPos.Y + petType.flightHeight + math.sin(pet.flapPhase * 0.85) * 1.1
+			local celebrateHop = if celebrating then math.abs(math.sin((pet.celebrateUntil - now) * math.pi * 2.2)) * 1.4 else 0
+			local targetY = rootPos.Y + petType.flightHeight + math.sin(pet.flapPhase * 0.85) * 1.1 + celebrateHop
 			local target = Vector3.new(targetX, targetY, targetZ)
 
 			local currentPos = pet.model:GetPivot().Position
 			local newPos = currentPos:Lerp(target, math.clamp(dt * petType.flightSpeed * 0.14, 0, 1))
 			local heading = Vector3.new(-math.sin(angle), math.cos(pet.flapPhase * 0.85) * 0.08, math.cos(angle))
-			local pivotCF = CFrame.lookAt(newPos, newPos + heading)
+			local spinY = if celebrating then ((pet.celebrateUntil - now) * math.pi * 4) else 0
+			local pivotCF = CFrame.lookAt(newPos, newPos + heading) * CFrame.Angles(0, spinY, 0)
 			pet.model:PivotTo(pivotCF)
 
 			-- Animate 2-joint wings smoothly (shoulder stroke + outer phalanx lag)
@@ -758,6 +875,14 @@ local function onHeartbeat(dt: number)
 					pRec.part.CFrame = segCF * pRec.relCF
 				end
 			end
+
+			-- Animate orbiting starlight crystal around high-tier/Lv.5+ companions
+			if pet.orbitGem then
+				local oAng = now * 3.1
+				local oR = math.max(2.0, petType.bodySize * 1.15)
+				pet.orbitGem.CFrame = CFrame.new(newPos + Vector3.new(math.cos(oAng) * oR, math.sin(oAng * 1.7) * 0.45, math.sin(oAng) * oR))
+					* CFrame.Angles(now * 2.2, now * 2.8, 0.78)
+			end
 		end
 	end
 end
@@ -783,7 +908,7 @@ local function onBuyPet(player: Player, petKey: string)
 	DataManager.SetActivePet(player, petKey)
 	DataManager.NotifyChanged(player)
 	DataManager.SavePlayer(player)
-	spawnPet(player, petKey)
+	spawnPet(player, petKey, petKey)
 end
 
 local function onUpgradePet(player: Player, requestedKey: any)

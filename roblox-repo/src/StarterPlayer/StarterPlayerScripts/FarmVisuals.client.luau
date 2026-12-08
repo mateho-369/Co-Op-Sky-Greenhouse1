@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
 local ClientRemotes = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("ClientRemotes"))
@@ -572,6 +573,282 @@ local function spawnPlantBurst(plot: Part)
 	end
 end
 
+local function pulseCameraShake(intensity: number, duration: number)
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local started = os.clock()
+	local conn: RBXScriptConnection? = nil
+	conn = RunService.RenderStepped:Connect(function()
+		local cam = Workspace.CurrentCamera
+		local elapsed = os.clock() - started
+		if not cam or elapsed >= duration then
+			if conn then
+				conn:Disconnect()
+			end
+			return
+		end
+		local decay = 1 - (elapsed / duration)
+		local amp = intensity * decay
+		local ox = (math.random() - 0.5) * 2 * amp
+		local oy = (math.random() - 0.5) * 2 * amp
+		cam.CFrame = cam.CFrame * CFrame.new(ox, oy, 0)
+	end)
+end
+
+local function flashModelHit(target: Instance, color: Color3)
+	local old = target:FindFirstChild("HitFlashHighlight")
+	if old then
+		old:Destroy()
+	end
+	local hl = Instance.new("Highlight")
+	hl.Name = "HitFlashHighlight"
+	hl.Adornee = target
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.FillColor = color
+	hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+	hl.FillTransparency = 0.28
+	hl.OutlineTransparency = 0.1
+	hl.Parent = target
+	TweenService:Create(
+		hl,
+		TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ FillTransparency = 1, OutlineTransparency = 1 }
+	):Play()
+	Debris:AddItem(hl, 0.2)
+end
+
+local function spawnMagnetLoot(origin: Vector3, color: Color3, count: number)
+	for i = 1, count do
+		local orb = Instance.new("Part")
+		orb.Name = "MagnetLootOrb"
+		orb.Shape = Enum.PartType.Ball
+		orb.Size = Vector3.new(0.42, 0.42, 0.42)
+		orb.Material = Enum.Material.Neon
+		orb.Color = color
+		orb.Anchored = true
+		orb.CanCollide = false
+		orb.CanTouch = false
+		orb.CanQuery = false
+		orb.CastShadow = false
+		orb.Position = origin
+		orb.Parent = Workspace
+
+		local a0 = Instance.new("Attachment", orb)
+		a0.Position = Vector3.new(0, 0.14, 0)
+		local a1 = Instance.new("Attachment", orb)
+		a1.Position = Vector3.new(0, -0.14, 0)
+		local trail = Instance.new("Trail", orb)
+		trail.Attachment0 = a0
+		trail.Attachment1 = a1
+		trail.Color = ColorSequence.new(color, Color3.fromRGB(255, 255, 255))
+		trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+		trail.Lifetime = 0.22
+
+		local ang = (i / math.max(1, count)) * math.pi * 2 + math.random() * 0.5
+		local burstTarget = origin + Vector3.new(math.cos(ang) * (1.8 + math.random()), 2.4 + math.random() * 1.4, math.sin(ang) * (1.8 + math.random()))
+		local burstTime = 0.18
+		local flyTime = 0.34 + (i % 3) * 0.04
+		local started = os.clock()
+		local conn: RBXScriptConnection? = nil
+		conn = RunService.Heartbeat:Connect(function()
+			if not orb.Parent then
+				if conn then
+					conn:Disconnect()
+				end
+				return
+			end
+			local elapsed = os.clock() - started
+			local char = player.Character
+			local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+			local playerPos = if root and root:IsA("BasePart") then root.Position + Vector3.new(0, 1, 0) else burstTarget
+
+			if elapsed < burstTime then
+				local t = elapsed / burstTime
+				local ease = 1 - (1 - t) * (1 - t)
+				orb.Position = origin:Lerp(burstTarget, ease)
+			elseif elapsed < (burstTime + flyTime) then
+				local t = (elapsed - burstTime) / flyTime
+				local ease = t * t
+				local mid = burstTarget:Lerp(playerPos, ease)
+				local arc = math.sin(t * math.pi) * 1.4
+				orb.Position = mid + Vector3.new(0, arc, 0)
+				orb.Size = Vector3.new(0.42, 0.42, 0.42) * (1 - t * 0.45)
+			else
+				if conn then
+					conn:Disconnect()
+				end
+				orb:Destroy()
+			end
+		end)
+		Debris:AddItem(orb, 0.9)
+	end
+end
+
+local function spawnHeldToolActionFx(expectedKind: string, targetPos: Vector3, fallbackColor: Color3)
+	local char = player.Character
+	local equippedTool: Tool? = nil
+	local originPos = targetPos + Vector3.new(0, 2, 0)
+	if char then
+		for _, ch in ipairs(char:GetChildren()) do
+			if ch:IsA("Tool") then
+				equippedTool = ch
+				break
+			end
+		end
+		local root = char:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			originPos = root.Position + Vector3.new(0, 1.2, 0)
+		end
+	end
+
+	local fxColor = fallbackColor
+	if equippedTool then
+		local glowAttr = equippedTool:GetAttribute("ToolGlow")
+		if typeof(glowAttr) == "Color3" then
+			fxColor = glowAttr
+		end
+		local handle = equippedTool:FindFirstChild("Handle")
+		if handle and handle:IsA("BasePart") then
+			originPos = handle.Position
+		end
+		if equippedTool:GetAttribute("ToolKind") == expectedKind then
+			pcall(function()
+				equippedTool:Activate()
+			end)
+		end
+	end
+
+	if expectedKind == "WateringCan" then
+		-- Stream glowing water droplets from spout/hand straight to crop soil
+		for i = 1, 6 do
+			local drop = Instance.new("Part")
+			drop.Name = "WaterStreamDrop"
+			drop.Shape = Enum.PartType.Ball
+			drop.Size = Vector3.new(0.28, 0.28, 0.28)
+			drop.Material = Enum.Material.Neon
+			drop.Color = fxColor
+			drop.Transparency = 0.15
+			drop.Anchored = true
+			drop.CanCollide = false
+			drop.CanTouch = false
+			drop.CanQuery = false
+			drop.CastShadow = false
+			drop.Position = originPos
+			drop.Parent = Workspace
+			local endPos = targetPos + Vector3.new((math.random() - 0.5) * 2.2, 0.3, (math.random() - 0.5) * 2.2)
+			local t = TweenService:Create(
+				drop,
+				TweenInfo.new(0.24 + i * 0.025, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+				{ Position = endPos, Size = Vector3.new(0.08, 0.08, 0.08), Transparency = 0.9 }
+			)
+			t:Play()
+			Debris:AddItem(drop, 0.42)
+		end
+	elseif expectedKind == "SkyPickaxe" then
+		-- Sharp crystal shards + shock ring bursting out of the ore vein
+		local flash = Instance.new("Part")
+		flash.Name = "PickImpactRing"
+		flash.Shape = Enum.PartType.Cylinder
+		flash.Size = Vector3.new(0.18, 0.8, 0.8)
+		flash.CFrame = CFrame.new(targetPos) * CFrame.Angles(0, 0, math.rad(90))
+		flash.Material = Enum.Material.Neon
+		flash.Color = fxColor
+		flash.Transparency = 0.2
+		flash.Anchored = true
+		flash.CanCollide = false
+		flash.CanTouch = false
+		flash.CanQuery = false
+		flash.CastShadow = false
+		flash.Parent = Workspace
+		TweenService:Create(
+			flash,
+			TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Size = Vector3.new(0.08, 5.2, 5.2), Transparency = 1 }
+		):Play()
+		Debris:AddItem(flash, 0.3)
+
+		for i = 1, 5 do
+			local shard = Instance.new("Part")
+			shard.Name = "PickImpactShard"
+			shard.Size = Vector3.new(0.22, 0.46, 0.22)
+			shard.Material = Enum.Material.Neon
+			shard.Color = fxColor
+			shard.Anchored = true
+			shard.CanCollide = false
+			shard.CanTouch = false
+			shard.CanQuery = false
+			shard.CastShadow = false
+			shard.CFrame = CFrame.new(targetPos) * CFrame.Angles(math.random() * 3, math.random() * 3, math.random() * 3)
+			shard.Parent = Workspace
+			local ang = (i / 5) * math.pi * 2 + math.random() * 0.4
+			local outPos = targetPos + Vector3.new(math.cos(ang) * 2.6, 1.4 + math.random() * 1.2, math.sin(ang) * 2.6)
+			TweenService:Create(
+				shard,
+				TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Position = outPos, Transparency = 1, Size = Vector3.new(0.06, 0.14, 0.06) }
+			):Play()
+			Debris:AddItem(shard, 0.32)
+		end
+	elseif expectedKind == "CelestialBlade" then
+		-- Sweeping 3D Neon Blade Slash Arc across the Boss hit point
+		local dir = (targetPos - originPos)
+		local yaw = if dir.Magnitude > 0.1 then math.atan2(-dir.X, -dir.Z) else 0
+		local tilt = (math.random() - 0.5) * math.rad(72)
+		local slashCF = CFrame.new(targetPos) * CFrame.Angles(0, yaw, tilt)
+
+		local arc = Instance.new("Part")
+		arc.Name = "BladeSlashArc"
+		arc.Shape = Enum.PartType.Cylinder
+		arc.Size = Vector3.new(0.18, 2.2, 2.2)
+		arc.CFrame = slashCF * CFrame.Angles(0, 0, math.rad(90))
+		arc.Material = Enum.Material.Neon
+		arc.Color = fxColor
+		arc.Transparency = 0.15
+		arc.Anchored = true
+		arc.CanCollide = false
+		arc.CanTouch = false
+		arc.CanQuery = false
+		arc.CastShadow = false
+		arc.Parent = Workspace
+		TweenService:Create(
+			arc,
+			TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{
+				Size = Vector3.new(0.06, 8.6, 8.6),
+				CFrame = slashCF * CFrame.Angles(0, math.rad(38), math.rad(90)),
+				Transparency = 1,
+			}
+		):Play()
+		Debris:AddItem(arc, 0.25)
+	end
+end
+
+local function bouncePlotCrop(plot: Part)
+	local state = plotVisuals[plot]
+	local cropModel = if state then state.crop else nil
+	local scaleValue = if cropModel then cropModel:FindFirstChild("ScaleFactor") else nil
+	if scaleValue and scaleValue:IsA("NumberValue") then
+		local baseScale = scaleValue.Value
+		local up = TweenService:Create(
+			scaleValue,
+			TweenInfo.new(0.11, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Value = baseScale * 1.14 }
+		)
+		up.Completed:Connect(function(playbackState: Enum.PlaybackState)
+			if playbackState == Enum.PlaybackState.Completed and scaleValue.Parent then
+				TweenService:Create(
+					scaleValue,
+					TweenInfo.new(0.16, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out),
+					{ Value = baseScale }
+				):Play()
+			end
+		end)
+		up:Play()
+	end
+end
+
 local function updateVisual(plot: Part, cropName: string?, growth: number, watered: boolean, mutation: string)
 	local state = plotVisuals[plot]
 	if not state then
@@ -880,7 +1157,7 @@ local function onPlotClick(plot: Part)
 		if remote and remote:IsA("RemoteEvent") then
 			(remote :: RemoteEvent):FireServer(plot.Name, seed)
 		end
-		ClientAudio.Play("plant")
+		ClientAudio.PlayCombo("plant", 0.72, 0.98, 6)
 		spawnPlantBurst(plot)
 		FloatingPopup.SpawnText(popupPos, "Planted!", Color3.fromRGB(150, 255, 150))
 	elseif growth < 1 then
@@ -888,16 +1165,21 @@ local function onPlotClick(plot: Part)
 		if remote and remote:IsA("RemoteEvent") then
 			(remote :: RemoteEvent):FireServer(plot.Name)
 		end
-		ClientAudio.Play("water", nil, 1.15)
+		ClientAudio.PlayCombo("water", 0.75, 1.05, 8)
 		spawnWaterSplash(plot)
+		spawnHeldToolActionFx("WateringCan", plot.Position + Vector3.new(0, 0.8, 0), Color3.fromRGB(92, 220, 255))
+		bouncePlotCrop(plot)
 		FloatingPopup.SpawnText(popupPos, "+Speed!", Color3.fromRGB(120, 180, 255))
 	else
 		local remote = ClientRemotes.Get("HarvestPlant")
 		if remote and remote:IsA("RemoteEvent") then
 			(remote :: RemoteEvent):FireServer(plot.Name)
 		end
-		ClientAudio.Play("harvest")
+		ClientAudio.PlayCombo("harvest", 0.8, 0.96, 8)
 		spawnHarvestSparkles(plot, Color3.fromRGB(255, 215, 0))
+		spawnMagnetLoot(popupPos, Color3.fromRGB(255, 218, 92), 5)
+		bouncePlotCrop(plot)
+		pulseCameraShake(0.11, 0.11)
 		FloatingPopup.SpawnText(popupPos, "+Coins!", Color3.fromRGB(255, 215, 0))
 	end
 end
@@ -934,7 +1216,11 @@ local function onInputBegan(input: InputObject, processed: boolean)
 				if remote and remote:IsA("RemoteEvent") then
 					(remote :: RemoteEvent):FireServer(oreNode.Name)
 				end
-				ClientAudio.Play("harvest")
+				ClientAudio.PlayCombo("harvest", 0.78, 1.05, 6)
+				flashModelHit(oreNode, Color3.fromRGB(160, 238, 255))
+				spawnHeldToolActionFx("SkyPickaxe", result.Position, Color3.fromRGB(122, 232, 255))
+				spawnMagnetLoot(result.Position + Vector3.new(0, 1.2, 0), Color3.fromRGB(130, 232, 255), 3)
+				pulseCameraShake(0.16, 0.12)
 				FloatingPopup.SpawnText(result.Position + Vector3.new(0, 2.5, 0), "⛏ Hit!", Color3.fromRGB(140, 232, 255))
 			end
 			return
@@ -948,7 +1234,10 @@ local function onInputBegan(input: InputObject, processed: boolean)
 				if remote and remote:IsA("RemoteEvent") then
 					(remote :: RemoteEvent):FireServer()
 				end
-				ClientAudio.Play("combo")
+				ClientAudio.PlayCombo("combo", 0.85, 1.0, 6)
+				flashModelHit(bossModel, Color3.fromRGB(255, 196, 120))
+				spawnHeldToolActionFx("CelestialBlade", result.Position, Color3.fromRGB(255, 198, 92))
+				pulseCameraShake(0.22, 0.14)
 				FloatingPopup.SpawnText(result.Position + Vector3.new(0, 3, 0), "⚔ Slash!", Color3.fromRGB(255, 198, 92))
 			end
 			return
@@ -1032,7 +1321,70 @@ function FarmVisuals.Init()
 	end
 
 	-- Click / tap a plot to plant, water, or harvest (action auto-chosen by plot state).
-	UserInputService.InputBegan:Connect(onInputBegan)
+	table.insert(connections, UserInputService.InputBegan:Connect(onInputBegan))
+
+	-- Tactile hover highlight on PC/mouse for plots, crystal ore veins, and bosses.
+	if UserInputService.MouseEnabled then
+		local hoverHighlight = Instance.new("Highlight")
+		hoverHighlight.Name = "TargetHoverHighlight"
+		hoverHighlight.DepthMode = Enum.HighlightDepthMode.Occluded
+		hoverHighlight.FillTransparency = 0.8
+		hoverHighlight.OutlineTransparency = 0.15
+		hoverHighlight.Enabled = false
+		hoverHighlight.Parent = Workspace
+
+		local lastHoverCheck = 0
+		table.insert(connections, RunService.RenderStepped:Connect(function()
+			local now = os.clock()
+			if (now - lastHoverCheck) < 0.06 then
+				return
+			end
+			lastHoverCheck = now
+
+			local camera = Workspace.CurrentCamera
+			if not camera then
+				hoverHighlight.Enabled = false
+				hoverHighlight.Adornee = nil
+				return
+			end
+			local mousePos = UserInputService:GetMouseLocation()
+			local ray = camera:ScreenPointToRay(mousePos.X, mousePos.Y)
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Blacklist
+			params.FilterDescendantsInstances = if player.Character then { player.Character } else {}
+			local result = Workspace:Raycast(ray.Origin, ray.Direction * 180, params)
+			if result then
+				local plot = plotFromHit(result.Instance)
+				if plot then
+					local growth = plot:GetAttribute("Growth")
+					local isRipe = type(growth) == "number" and growth >= 1
+					hoverHighlight.OutlineColor = if isRipe then Color3.fromRGB(255, 218, 92) else Color3.fromRGB(130, 238, 165)
+					hoverHighlight.FillColor = hoverHighlight.OutlineColor
+					hoverHighlight.Adornee = plot
+					hoverHighlight.Enabled = true
+					return
+				end
+				local oreNode = oreNodeFromHit(result.Instance)
+				if oreNode and oreNode:GetAttribute("Active") == true then
+					hoverHighlight.OutlineColor = Color3.fromRGB(120, 228, 255)
+					hoverHighlight.FillColor = hoverHighlight.OutlineColor
+					hoverHighlight.Adornee = oreNode
+					hoverHighlight.Enabled = true
+					return
+				end
+				local bossModel = bossFromHit(result.Instance)
+				if bossModel then
+					hoverHighlight.OutlineColor = Color3.fromRGB(255, 145, 92)
+					hoverHighlight.FillColor = hoverHighlight.OutlineColor
+					hoverHighlight.Adornee = bossModel
+					hoverHighlight.Enabled = true
+					return
+				end
+			end
+			hoverHighlight.Enabled = false
+			hoverHighlight.Adornee = nil
+		end))
+	end
 end
 
 FarmVisuals.Init()

@@ -1,0 +1,38 @@
+# Celestial_Sky_Blade PBR materials (GameConfig.Palette aligned)
+newmtl celestial_steel
+Kd 0.76000 0.84000 0.94000
+Ks 0.8800 0.8800 0.8800
+Ns 92.00
+d 1.000
+illum 2
+
+newmtl star_blade_glow
+Kd 0.46300 0.87800 1.00000
+Ks 0.2200 0.2200 0.2200
+Ns 101.20
+d 0.960
+Ke 0.36000 0.84000 0.99000
+illum 2
+
+newmtl warm_gold
+Kd 0.83900 0.65900 0.30600
+Ks 0.8800 0.8800 0.8800
+Ns 89.70
+d 1.000
+illum 2
+
+newmtl violet_core
+Kd 0.72900 0.38400 1.00000
+Ks 0.1800 0.1800 0.1800
+Ns 98.90
+d 1.000
+Ke 0.66000 0.32000 0.96000
+illum 2
+
+newmtl velvet_grip
+Kd 0.21000 0.14500 0.20500
+Ks 0.0800 0.0800 0.0800
+Ns 36.80
+d 1.000
+illum 2
+

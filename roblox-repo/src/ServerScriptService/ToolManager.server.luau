@@ -8,7 +8,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local AssetIds = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("AssetIds"))
 local DataManager = require(script.Parent:WaitForChild("DataManager"))
+local AssetLoader = require(script.Parent:WaitForChild("AssetLoader"))
 
 DataManager.Init()
 
@@ -185,9 +187,60 @@ local function addTierAura(tool: Tool, target: BasePart, tier: number, glow: Col
 	end
 end
 
+local function tryBuildCustomTool(toolName: string, kind: string, assetKey: string, tier: number, grip: CFrame, glow: Color3): Tool?
+	local customModel = AssetLoader.TrySpawnModel("Tool_" .. kind, AssetIds.Tools[assetKey])
+	if not customModel then
+		return nil
+	end
+
+	local handle: BasePart? = customModel:FindFirstChild("Handle", true) :: BasePart?
+	if not handle or not handle:IsA("BasePart") then
+		handle = customModel.PrimaryPart or customModel:FindFirstChildWhichIsA("BasePart", true)
+	end
+	if not handle then
+		customModel:Destroy()
+		return nil
+	end
+
+	local tool = Instance.new("Tool")
+	tool.Name = toolName
+	tool:SetAttribute("ToolKind", kind)
+	tool.RequiresHandle = true
+	tool.Grip = grip
+
+	handle.Name = "Handle"
+	handle.Anchored = false
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.Massless = true
+	handle.Parent = tool
+
+	for _, desc in ipairs(customModel:GetDescendants()) do
+		if desc:IsA("BasePart") and desc ~= handle then
+			desc.Anchored = false
+			desc.CanCollide = false
+			desc.CanQuery = false
+			desc.Massless = true
+			desc.Parent = tool
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = handle
+			w.Part1 = desc
+			w.Parent = desc
+		end
+	end
+	customModel:Destroy()
+
+	addTierAura(tool, handle, tier, glow)
+	return tool
+end
+
 local function buildWateringCan(tier: number): Tool
 	local st = styleForTier(tier)
 	local rankName = (GameConfig.Tools.wateringCan.tiers[tier] and GameConfig.Tools.wateringCan.tiers[tier].name) or "Wood"
+	local customTool = tryBuildCustomTool("WateringCan (" .. rankName .. ")", "WateringCan", "WateringCan", tier,
+		CFrame.new(0, 0.35, 0.15) * CFrame.Angles(math.rad(-15), 0, 0), st.glow)
+	if customTool then return customTool end
+
 	local tool = Instance.new("Tool")
 	tool.Name = "WateringCan (" .. rankName .. ")"
 	tool:SetAttribute("ToolKind", "WateringCan")
@@ -227,6 +280,10 @@ end
 local function buildHarvestBasket(tier: number): Tool
 	local st = styleForTier(tier)
 	local rankName = (GameConfig.Tools.harvestBasket.tiers[tier] and GameConfig.Tools.harvestBasket.tiers[tier].name) or "Wood"
+	local customTool = tryBuildCustomTool("HarvestBasket (" .. rankName .. ")", "HarvestBasket", "HarvestBasket", tier,
+		CFrame.new(0, 0.68, 0), st.glow)
+	if customTool then return customTool end
+
 	local tool = Instance.new("Tool")
 	tool.Name = "HarvestBasket (" .. rankName .. ")"
 	tool:SetAttribute("ToolKind", "HarvestBasket")
@@ -260,6 +317,10 @@ end
 local function buildSkyPickaxe(tier: number): Tool
 	local st = styleForTier(tier)
 	local rankName = (GameConfig.Tools.pickaxe.tiers[tier] and GameConfig.Tools.pickaxe.tiers[tier].name) or "Wood"
+	local customTool = tryBuildCustomTool("SkyPickaxe (" .. rankName .. ")", "SkyPickaxe", "CrystalPickaxe", tier,
+		CFrame.new(0, -0.8, 0), st.glow)
+	if customTool then return customTool end
+
 	local tool = Instance.new("Tool")
 	tool.Name = "SkyPickaxe (" .. rankName .. ")"
 	tool:SetAttribute("ToolKind", "SkyPickaxe")
@@ -299,6 +360,10 @@ end
 local function buildCelestialBlade(tier: number): Tool
 	local st = styleForTier(tier)
 	local rankName = (GameConfig.Tools.skyBlade.tiers[tier] and GameConfig.Tools.skyBlade.tiers[tier].name) or "Wood"
+	local customTool = tryBuildCustomTool("CelestialBlade (" .. rankName .. ")", "CelestialBlade", "CelestialBlade", tier,
+		CFrame.new(0, -0.45, 0) * CFrame.Angles(math.rad(-15), 0, 0), st.glow)
+	if customTool then return customTool end
+
 	local tool = Instance.new("Tool")
 	tool.Name = "CelestialBlade (" .. rankName .. ")"
 	tool:SetAttribute("ToolKind", "CelestialBlade")
@@ -378,6 +443,14 @@ local function rebuildPlayerTools(player: Player)
 	}
 
 	for _, tool in ipairs(built) do
+		local kind = tostring(tool:GetAttribute("ToolKind") or "")
+		local tier = if kind == "WateringCan" then data.toolLevel
+			elseif kind == "HarvestBasket" then data.basketLevel
+			elseif kind == "SkyPickaxe" then data.pickaxeLevel
+			else data.bladeLevel
+		local st = styleForTier(tier)
+		tool:SetAttribute("ToolGlow", st.glow)
+		tool:SetAttribute("ToolTier", tier)
 		if equippedKind and tool:GetAttribute("ToolKind") == equippedKind and char then
 			tool.Parent = char
 		else

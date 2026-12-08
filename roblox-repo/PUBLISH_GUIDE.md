@@ -70,3 +70,42 @@ npm run apply-ids
 - Create a **Roblox Group**, attach the experience under that Group in Roblox Studio, and set `"groupId": YOUR_GROUP_ID` in `monetization.config.json`.
 - Group Members automatically receive **+15% All Coins forever** plus a **+500 Coins & +15 Gems** welcome gift on join!
 - Share new promo codes (`SKYLAUNCH`, `GROWTOPIA`, `DRAGONS`, `PRO2026`, plus future codes you add in `GameConfig.PromoCodes`) in your Group Shout on every game update.
+
+---
+
+## 5. Custom 3D Mesh Kits (`assets_export/`) — របៀបដាក់ម៉ូដែល 3D ចូល Roblox Studio
+
+The workspace already includes ready-to-import Studio 3D `.obj` + `.mtl` kits in `assets_export/`:
+
+| Kit Folder | Model File | `CustomAssets` Name | `AssetIds.luau` Slot |
+| :--- | :--- | :--- | :--- |
+| `assets_export/greenhouse/` | `Conservatory_Frame.obj` + `Conservatory_Glazing.obj` | `Conservatory` | `AssetIds.Conservatory.Model` |
+| `assets_export/dragon/` | `Pet_dragon_Studio_Ready.glb` (ឬ `Crimson_Sky_Dragon.obj`) | `Pet_dragon` | `AssetIds.Pets.dragon` |
+| `assets_export/phoenix/` | `Pet_phoenix_Studio_Ready.glb` | `Pet_phoenix` | `AssetIds.Pets.phoenix` |
+| `assets_export/tools/` | `Golden_Watering_Can.obj` | `Tool_WateringCan` | `AssetIds.Tools.WateringCan` |
+| `assets_export/tools/` | `Crystal_Sky_Pickaxe.obj` | `Tool_SkyPickaxe` | `AssetIds.Tools.CrystalPickaxe` |
+| `assets_export/tools/` | `Celestial_Sky_Blade.obj` | `Tool_CelestialBlade` | `AssetIds.Tools.CelestialBlade` |
+
+### ជំហានងាយៗក្នុង Roblox Studio (តេស្តភ្លាមៗមិនចាំបាច់ Upload)
+1. បើក `roblox-repo/SkyGreenhouse.rbxlx` ក្នុង Roblox Studio ។
+2. នៅក្រោម **`ReplicatedStorage`** សូមបង្កើត `Folder` ថ្មីឈ្មោះ **`CustomAssets`** ។
+3. ចុច **Avatar / Model → Import 3D** ហើយជ្រើសរើសឯកសារ `.glb` ឬ `.obj` (ឬពន្លា `.zip`) ពីថត `assets_export/` ។ (សម្រាប់នាគ `.glb` សូមកំណត់ `WingMembranes.DoubleSided = true`) ។
+4. ប្តូរឈ្មោះ Model ដែល Import រួចទៅតាមតារាងខាងលើ (ឧ. **`Pet_dragon`**, **`Tool_WateringCan`**, **`Tool_CelestialBlade`**) រួចអូសដាក់ចូលក្នុង **`ReplicatedStorage/CustomAssets`** ។
+5. ចុច **Play (F5)** — `AssetLoader.luau` នឹងផ្ទុកម៉ូដែល 3D របស់អ្នកដោយស្វ័យប្រវត្តិ (បើមិនទាន់ដាក់ ហ្គេមនៅតែដំណើរការជាមួយម៉ូដែល Procedural ដើម) ។
+
+---
+
+## 6. Free Creator Store Audio (`AssetIds.Audio`) — របៀបដាក់សំឡេង Free
+
+All sound slots in `src/ReplicatedStorage/Config/AssetIds.luau` support instant free **Roblox Creator Store** audio IDs (`Toolbox → Audio`):
+- `plant` — soft soil dig / leaf pop (`plant`, `dirt`, `pop`)
+- `water` — water splash (`splash`, `water drop`)
+- `harvest` / `coin` — crisp chime (`coin`, `sparkle`, `chime`)
+- `combo` — rising ding / hit (`sword slash`, `combo hit`)
+- `purchase` / `cashout` — cash register / chest fanfare (`level up`, `cash register`, `fanfare`)
+- `error` — gentle deny buzz (`ui error`)
+- `weather` — magic wind / shimmer (`magic chime`)
+- `music_menu` / `music_world` — relaxing cozy acoustic / sky fantasy loop (`cozy`, `peaceful adventure`)
+
+ចុច Right-click លើសំឡេង Free ណាមួយក្នុង **Toolbox → Audio → Copy Asset ID** រួចបិទភ្ជាប់លេខ ID ចូលក្នុង `AssetIds.luau` (`AssetIds.Audio`) ជាការស្រេច!
+

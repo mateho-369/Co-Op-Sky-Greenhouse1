@@ -1,0 +1,37 @@
+# Golden_Watering_Can PBR materials (GameConfig.Palette aligned)
+newmtl warm_gold
+Kd 0.83900 0.65900 0.30600
+Ks 0.8500 0.8500 0.8500
+Ns 89.70
+d 1.000
+illum 2
+
+newmtl burnish_iron
+Kd 0.16100 0.21200 0.18000
+Ks 0.7200 0.7200 0.7200
+Ns 75.90
+d 1.000
+illum 2
+
+newmtl leaf_enamel
+Kd 0.30600 0.65900 0.36500
+Ks 0.2500 0.2500 0.2500
+Ns 78.20
+d 1.000
+illum 2
+
+newmtl aqua_glow
+Kd 0.46300 0.87800 1.00000
+Ks 0.1200 0.1200 0.1200
+Ns 98.90
+d 0.920
+Ke 0.38000 0.78000 0.95000
+illum 2
+
+newmtl walnut_grip
+Kd 0.42000 0.27000 0.16500
+Ks 0.0800 0.0800 0.0800
+Ns 43.70
+d 1.000
+illum 2
+

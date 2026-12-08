@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -236,9 +237,35 @@ local function spawnBossVfx(pos: Vector3, color: Color3, count: number)
 		p.Color = color
 		p.Anchored = true
 		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.CastShadow = false
 		p.Parent = Workspace
 		Debris:AddItem(p, 0.45)
 	end
+end
+
+local function spawnShockwaveRing(pos: Vector3, color: Color3, startRadius: number, endRadius: number, duration: number)
+	local ring = Instance.new("Part")
+	ring.Name = "BossShockwave"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.32, startRadius, startRadius)
+	ring.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Material = Enum.Material.Neon
+	ring.Color = color
+	ring.Transparency = 0.25
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanTouch = false
+	ring.CanQuery = false
+	ring.CastShadow = false
+	ring.Parent = Workspace
+	TweenService:Create(
+		ring,
+		TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(0.14, endRadius, endRadius), Transparency = 1 }
+	):Play()
+	Debris:AddItem(ring, duration + 0.05)
 end
 
 local function firePetBolt(fromPos: Vector3, toPos: Vector3, color: Color3)
@@ -252,6 +279,9 @@ local function firePetBolt(fromPos: Vector3, toPos: Vector3, color: Color3)
 	beam.Color = color
 	beam.Anchored = true
 	beam.CanCollide = false
+	beam.CanTouch = false
+	beam.CanQuery = false
+	beam.CastShadow = false
 	beam.Parent = Workspace
 	Debris:AddItem(beam, 0.16)
 end
@@ -772,6 +802,7 @@ local function spawnBoss(bossId: string)
 	}
 	updateBossBar()
 	pushBossState()
+	spawnShockwaveRing(Vector3.new(bc.X, topY + 0.35, bc.Z), cfg.coreColor, 3, 28, 0.7)
 	notify(nil, cfg.icon .. " " .. cfg.name .. " has awakened in the East Boss Citadel!", "Warning")
 end
 
@@ -782,6 +813,7 @@ local function defeatBoss()
 
 	local cfg = b.cfg
 	spawnBossVfx(b.root.Position, cfg.coreColor, 20)
+	spawnShockwaveRing(Vector3.new(b.root.Position.X, GameConfig.World.islandTopY + 0.5, b.root.Position.Z), cfg.coreColor, 4, 34, 0.85)
 
 	for plr, dealt in pairs(b.contributors) do
 		if plr.Parent == Players and dealt > 0 then
@@ -793,6 +825,7 @@ local function defeatBoss()
 				DataManager.AddCoins(plr, coins)
 				DataManager.AddGems(plr, cfg.gemReward)
 				data.bossKills += 1
+				plr:SetAttribute("PetHappyTick", os.clock())
 
 				local dropStr = ""
 				for oreKey, qty in pairs(cfg.oreDrops) do
@@ -983,20 +1016,45 @@ local function onHeartbeat(dt: number)
 		b.attackTimer = 0
 		if bestDist < 36 then
 			local strikeCenter = Vector3.new(bc.X, topY + 0.25, bc.Z)
-			local ring = makePart(Workspace, "BossTelegraph", Vector3.new(0.25, 24, 24),
+			local outerRing = makePart(Workspace, "BossTelegraphOuter", Vector3.new(0.22, 24, 24),
 				CFrame.new(strikeCenter) * CFrame.Angles(0, 0, math.rad(90)),
-				Color3.fromRGB(255, 68, 86), Enum.Material.Neon, false, Enum.PartType.Cylinder, 0.55)
-			Debris:AddItem(ring, 1.25)
+				Color3.fromRGB(255, 68, 86), Enum.Material.Neon, false, Enum.PartType.Cylinder, 0.68)
+			outerRing.CanQuery = false
+			outerRing.CanTouch = false
+			outerRing.CastShadow = false
+			Debris:AddItem(outerRing, 1.2)
+
+			local chargeDisc = makePart(Workspace, "BossTelegraphCharge", Vector3.new(0.26, 2, 2),
+				CFrame.new(strikeCenter + Vector3.new(0, 0.04, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(255, 118, 92), Enum.Material.Neon, false, Enum.PartType.Cylinder, 0.42)
+			chargeDisc.CanQuery = false
+			chargeDisc.CanTouch = false
+			chargeDisc.CastShadow = false
+			TweenService:Create(
+				chargeDisc,
+				TweenInfo.new(1.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+				{ Size = Vector3.new(0.26, 24, 24), Transparency = 0.22 }
+			):Play()
+			Debris:AddItem(chargeDisc, 1.2)
 
 			local capturedDmg = b.cfg.attackDamage
+			local capturedCore = b.cfg.coreColor
 			task.delay(1.15, function()
 				if not activeBoss then return end
+				spawnShockwaveRing(strikeCenter, Color3.fromRGB(255, 86, 86), 6, 30, 0.45)
+				spawnBossVfx(strikeCenter + Vector3.new(0, 1.5, 0), capturedCore, 10)
 				for _, plr in ipairs(Players:GetPlayers()) do
 					local c = plr.Character
 					local h = c and c:FindFirstChildOfClass("Humanoid")
 					local r = c and c:FindFirstChild("HumanoidRootPart")
-					if h and r and r:IsA("BasePart") and (r.Position - strikeCenter).Magnitude <= 12.5 then
-						h:TakeDamage(capturedDmg)
+					if h and r and r:IsA("BasePart") then
+						local offset = r.Position - strikeCenter
+						if offset.Magnitude <= 12.5 then
+							h:TakeDamage(capturedDmg)
+							local flat = Vector3.new(offset.X, 0, offset.Z)
+							local pushDir = if flat.Magnitude > 0.1 then flat.Unit else Vector3.new(0, 0, 1)
+							r.AssemblyLinearVelocity = pushDir * 36 + Vector3.new(0, 18, 0)
+						end
 					end
 				end
 			end)

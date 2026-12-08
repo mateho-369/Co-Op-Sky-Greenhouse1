@@ -9,6 +9,11 @@
 -- the rbxassetid://... URL here).
 
 local SoundService = game:GetService("SoundService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local okIds, AssetIds = pcall(function()
+	return require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("AssetIds"))
+end)
 
 local ClientAudio = {}
 
@@ -40,6 +45,39 @@ local function isValidSoundId(id: string): boolean
 	return id ~= "" and id ~= "rbxassetid://0"
 end
 
+local function normalizeSoundId(raw: any): string
+	if type(raw) == "number" and raw > 0 then
+		return "rbxassetid://" .. tostring(math.floor(raw))
+	end
+	if type(raw) == "string" and isValidSoundId(raw) then
+		if string.match(raw, "^%d+$") then
+			return "rbxassetid://" .. raw
+		end
+		return raw
+	end
+	return ""
+end
+
+local function resolveSoundId(name: string): string
+	if okIds and type(AssetIds) == "table" and type(AssetIds.Audio) == "table" then
+		local override = normalizeSoundId(AssetIds.Audio[name])
+		if override ~= "" then
+			return override
+		end
+	end
+	return SOUND_IDS[name] or ""
+end
+
+local function resolveMusicId(name: string): string
+	if okIds and type(AssetIds) == "table" and type(AssetIds.Audio) == "table" then
+		local override = normalizeSoundId(AssetIds.Audio["music_" .. name])
+		if override ~= "" then
+			return override
+		end
+	end
+	return MUSIC_IDS[name] or ""
+end
+
 local function getSound(name: string): Sound
 	local sound = sounds[name]
 	if not sound then
@@ -51,29 +89,41 @@ local function getSound(name: string): Sound
 	return sound
 end
 
+local comboTimers: { [string]: { count: number, lastTime: number } } = {}
+
 function ClientAudio.Play(name: string, volume: number?, playbackSpeed: number?)
 	if muted then
 		return
 	end
-	local id = SOUND_IDS[name]
-	if not id or not isValidSoundId(id) then
+	local id = resolveSoundId(name)
+	if not isValidSoundId(id) then
 		return
 	end
 	local sound = getSound(name)
 	sound.SoundId = id
-	if volume ~= nil then
-		sound.Volume = volume
-	end
-	if playbackSpeed ~= nil then
-		sound.PlaybackSpeed = playbackSpeed
-	end
+	sound.Volume = if volume ~= nil then volume else 0.7
+	sound.PlaybackSpeed = if playbackSpeed ~= nil then playbackSpeed else 1
 	sound:Play()
+end
+
+function ClientAudio.PlayCombo(name: string, volume: number?, basePitch: number?, maxSteps: number?)
+	local now = os.clock()
+	local entry = comboTimers[name]
+	if entry and (now - entry.lastTime) <= 2.4 then
+		entry.count = math.min(maxSteps or 8, entry.count + 1)
+		entry.lastTime = now
+	else
+		entry = { count = 0, lastTime = now }
+		comboTimers[name] = entry
+	end
+	local pitch = (basePitch or 1) + entry.count * 0.06
+	ClientAudio.Play(name, volume, pitch)
 end
 
 -- Play ambient background music. Stops any currently playing music.
 function ClientAudio.PlayMusic(name: string, loop: boolean?)
-	local id = MUSIC_IDS[name]
-	if not id or not isValidSoundId(id) then
+	local id = resolveMusicId(name)
+	if not isValidSoundId(id) then
 		return
 	end
 	if currentMusic == name then

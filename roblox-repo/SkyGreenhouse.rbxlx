@@ -61,9 +61,41 @@
 					<ProtectedString name="Source"><![CDATA[--!strict
 -- Owner-provided Roblox asset IDs live here. Empty strings mean that the
 -- procedural Roblox Parts remain the active visual fallback.
+-- Tip: You can also drop imported Studio Models directly inside
+-- ReplicatedStorage/CustomAssets (named e.g. "Conservatory" or "Pet_dragon")
+-- to preview them immediately in Studio before publishing!
 local AssetIds = {
 	Conservatory = {
 		Model = "",
+	},
+	Pets = {
+		fairy = "",
+		wolf = "",
+		owl = "",
+		drake = "",
+		dragon = "",
+		griffin = "",
+		phoenix = "",
+		void_dragon = "",
+	},
+	Tools = {
+		WateringCan = "",
+		HarvestBasket = "",
+		CrystalPickaxe = "",
+		CelestialBlade = "",
+	},
+	Audio = {
+		plant = "",
+		water = "",
+		harvest = "",
+		coin = "",
+		combo = "",
+		purchase = "",
+		cashout = "",
+		error = "",
+		weather = "",
+		music_menu = "",
+		music_world = "",
 	},
 }
 
@@ -1789,6 +1821,11 @@ return GameConfig
 -- the rbxassetid://... URL here).
 
 local SoundService = game:GetService("SoundService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local okIds, AssetIds = pcall(function()
+	return require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("AssetIds"))
+end)
 
 local ClientAudio = {}
 
@@ -1820,6 +1857,39 @@ local function isValidSoundId(id: string): boolean
 	return id ~= "" and id ~= "rbxassetid://0"
 end
 
+local function normalizeSoundId(raw: any): string
+	if type(raw) == "number" and raw > 0 then
+		return "rbxassetid://" .. tostring(math.floor(raw))
+	end
+	if type(raw) == "string" and isValidSoundId(raw) then
+		if string.match(raw, "^%d+$") then
+			return "rbxassetid://" .. raw
+		end
+		return raw
+	end
+	return ""
+end
+
+local function resolveSoundId(name: string): string
+	if okIds and type(AssetIds) == "table" and type(AssetIds.Audio) == "table" then
+		local override = normalizeSoundId(AssetIds.Audio[name])
+		if override ~= "" then
+			return override
+		end
+	end
+	return SOUND_IDS[name] or ""
+end
+
+local function resolveMusicId(name: string): string
+	if okIds and type(AssetIds) == "table" and type(AssetIds.Audio) == "table" then
+		local override = normalizeSoundId(AssetIds.Audio["music_" .. name])
+		if override ~= "" then
+			return override
+		end
+	end
+	return MUSIC_IDS[name] or ""
+end
+
 local function getSound(name: string): Sound
 	local sound = sounds[name]
 	if not sound then
@@ -1831,29 +1901,41 @@ local function getSound(name: string): Sound
 	return sound
 end
 
+local comboTimers: { [string]: { count: number, lastTime: number } } = {}
+
 function ClientAudio.Play(name: string, volume: number?, playbackSpeed: number?)
 	if muted then
 		return
 	end
-	local id = SOUND_IDS[name]
-	if not id or not isValidSoundId(id) then
+	local id = resolveSoundId(name)
+	if not isValidSoundId(id) then
 		return
 	end
 	local sound = getSound(name)
 	sound.SoundId = id
-	if volume ~= nil then
-		sound.Volume = volume
-	end
-	if playbackSpeed ~= nil then
-		sound.PlaybackSpeed = playbackSpeed
-	end
+	sound.Volume = if volume ~= nil then volume else 0.7
+	sound.PlaybackSpeed = if playbackSpeed ~= nil then playbackSpeed else 1
 	sound:Play()
+end
+
+function ClientAudio.PlayCombo(name: string, volume: number?, basePitch: number?, maxSteps: number?)
+	local now = os.clock()
+	local entry = comboTimers[name]
+	if entry and (now - entry.lastTime) <= 2.4 then
+		entry.count = math.min(maxSteps or 8, entry.count + 1)
+		entry.lastTime = now
+	else
+		entry = { count = 0, lastTime = now }
+		comboTimers[name] = entry
+	end
+	local pitch = (basePitch or 1) + entry.count * 0.06
+	ClientAudio.Play(name, volume, pitch)
 end
 
 -- Play ambient background music. Stops any currently playing music.
 function ClientAudio.PlayMusic(name: string, loop: boolean?)
-	local id = MUSIC_IDS[name]
-	if not id or not isValidSoundId(id) then
+	local id = resolveMusicId(name)
+	if not isValidSoundId(id) then
 		return
 	end
 	if currentMusic == name then
@@ -3882,6 +3964,8 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local AssetIds = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("AssetIds"))
+local AssetLoader = require(script.Parent:WaitForChild("AssetLoader"))
 local RemoteManager = require(script.Parent:WaitForChild("RemoteManager"))
 local DataManager = require(script.Parent:WaitForChild("DataManager"))
 local TeamSessionManager = require(script.Parent:WaitForChild("TeamSessionManager"))
@@ -4718,10 +4802,30 @@ end
 local function ensureGreenhouseRoof()
 	local old = Workspace:FindFirstChild("GreenhouseRoof")
 	if old then old:Destroy() end
-	local roof = Instance.new("Model")
-	roof.Name = "GreenhouseRoof"
 	local topY = GameConfig.World.islandTopY
 	local gridCenter = Vector3.new(GameConfig.Plots.center.X, topY, GameConfig.Plots.center.Z - 24)
+
+	-- Use owner-imported Studio Conservatory MeshPart model when configured
+	local customModel = AssetLoader.TrySpawnModel("Conservatory", AssetIds.Conservatory.Model)
+	if customModel then
+		customModel.Name = "GreenhouseRoof"
+		for _, desc in ipairs(customModel:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc.Anchored = true
+				desc.CanQuery = false
+				desc.CanTouch = false
+				if desc.Transparency > 0.05 or desc.Material == Enum.Material.Glass then
+					desc.CanCollide = false
+				end
+			end
+		end
+		customModel:PivotTo(CFrame.new(gridCenter))
+		customModel.Parent = Workspace
+		return
+	end
+
+	local roof = Instance.new("Model")
+	roof.Name = "GreenhouseRoof"
 	local spanX = 48
 	local spanZ = 24
 	local eaveH = 9.5
@@ -9102,9 +9206,13 @@ return TradeManager
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local AssetIds = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("AssetIds"))
+local AssetLoader = require(script.Parent:WaitForChild("AssetLoader"))
 local RemoteManager = require(script.Parent:WaitForChild("RemoteManager"))
 local DataManager = require(script.Parent:WaitForChild("DataManager"))
 local SculptUtil = require(script.Parent:WaitForChild("SculptUtil"))
@@ -9136,7 +9244,10 @@ type PetRuntime = {
 	model: Model,
 	wings: { WingAssembly },
 	tailSegs: { TailSegment },
+	orbitGem: Part?,
 	flapPhase: number,
+	celebrateUntil: number,
+	lastHappyTick: number,
 }
 
 local pets: { [Player]: PetRuntime } = {}
@@ -9157,7 +9268,7 @@ local function computePetDps(player: Player, petKey: string?): number
 	return math.floor((petType.bossDps or 15) * (1 + (lv - 1) * 0.14))
 end
 
-local function pushPetState(player: Player)
+local function pushPetState(player: Player, newlyAdopted: string?)
 	local data = DataManager.GetData(player)
 	if not data then return end
 	player:SetAttribute("ActivePetDps", computePetDps(player, data.activePet))
@@ -9167,6 +9278,7 @@ local function pushPetState(player: Player)
 			pets = data.pets,
 			activePet = data.activePet,
 			petLevels = data.petLevels,
+			newlyAdopted = newlyAdopted,
 		})
 	end
 end
@@ -9191,6 +9303,8 @@ local function makePart(
 	if transparency then p.Transparency = transparency end
 	p.Anchored = true
 	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
 	p.CastShadow = false
 	p.Parent = parent
 	return p
@@ -9214,9 +9328,57 @@ local function makeWedge(
 	if transparency then w.Transparency = transparency end
 	w.Anchored = true
 	w.CanCollide = false
+	w.CanTouch = false
+	w.CanQuery = false
 	w.CastShadow = false
 	w.Parent = parent
 	return w
+end
+
+local function spawnPetSummonVfx(pos: Vector3, color: Color3)
+	local ring = Instance.new("Part")
+	ring.Name = "PetSummonRing"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.24, 1.5, 1.5)
+	ring.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Material = Enum.Material.Neon
+	ring.Color = color
+	ring.Transparency = 0.2
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanTouch = false
+	ring.CanQuery = false
+	ring.CastShadow = false
+	ring.Parent = Workspace
+	TweenService:Create(
+		ring,
+		TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(0.12, 9.5, 9.5), Transparency = 1 }
+	):Play()
+	Debris:AddItem(ring, 0.6)
+
+	for i = 1, 6 do
+		local ang = (i / 6) * math.pi * 2
+		local sp = Instance.new("Part")
+		sp.Name = "PetSummonSpark"
+		sp.Shape = Enum.PartType.Ball
+		sp.Size = Vector3.new(0.35, 0.35, 0.35)
+		sp.Material = Enum.Material.Neon
+		sp.Color = color
+		sp.Position = pos + Vector3.new(math.cos(ang) * 1.4, 0.3, math.sin(ang) * 1.4)
+		sp.Anchored = true
+		sp.CanCollide = false
+		sp.CanTouch = false
+		sp.CanQuery = false
+		sp.CastShadow = false
+		sp.Parent = Workspace
+		TweenService:Create(
+			sp,
+			TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Position = sp.Position + Vector3.new(math.cos(ang) * 1.2, 3.5, math.sin(ang) * 1.2), Transparency = 1, Size = Vector3.new(0.1, 0.1, 0.1) }
+		):Play()
+		Debris:AddItem(sp, 0.55)
+	end
 end
 
 local function addEyeCatchlight(model: Model, name: string, b: number, x: number, y: number, z: number)
@@ -9743,33 +9905,69 @@ local function buildCompanionRig(model: Model, petKey: string, species: string, 
 	return wings, tailSegs
 end
 
-local function buildPetModel(ownerName: string, petKey: string, petLevel: number): (Model, { WingAssembly }, { TailSegment })
+local function buildPetModel(ownerName: string, petKey: string, petLevel: number): (Model, { WingAssembly }, { TailSegment }, Part?)
 	local petType = GameConfig.GetPetType(petKey)
-	local model = Instance.new("Model")
-	model.Name = "Pet_" .. ownerName
-	model:SetAttribute("PetKey", petKey)
 	local scale = 1 + math.min(0.45, (petLevel - 1) * 0.009)
-	local b = petType.bodySize * scale
-	local w = petType.wingSize * scale
-	local species = petType.species or "dragon"
-	local bodyCol = petType.bodyColor
-	local wingCol = petType.wingColor
 	local accentCol = petType.accentColor or GameConfig.Visual.gold
-	local isAscended = (petKey == "void_dragon" or petLevel >= 15)
 
-	local wings: { WingAssembly }
-	local tailSegs: { TailSegment }
-	if species == "dragon" then
-		wings, tailSegs = buildDragonRig(model, petKey, b, w, bodyCol, wingCol, accentCol, isAscended)
+	local customPet = AssetLoader.TrySpawnModel("Pet_" .. petKey, AssetIds.Pets[petKey])
+	local model: Model
+	local wings: { WingAssembly } = {}
+	local tailSegs: { TailSegment } = {}
+	if customPet then
+		model = customPet
+		model.Name = "Pet_" .. ownerName
+		model:SetAttribute("PetKey", petKey)
+		for _, desc in ipairs(model:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc.Anchored = true
+				desc.CanCollide = false
+				desc.CanTouch = false
+				desc.CanQuery = false
+				desc.CastShadow = false
+			end
+		end
+		model:ScaleTo(scale)
+		model:PivotTo(CFrame.new(0, 0, 0))
 	else
-		wings, tailSegs = buildCompanionRig(model, petKey, species, b, w, bodyCol, wingCol, accentCol, isAscended)
+		model = Instance.new("Model")
+		model.Name = "Pet_" .. ownerName
+		model:SetAttribute("PetKey", petKey)
+		local b = petType.bodySize * scale
+		local w = petType.wingSize * scale
+		local species = petType.species or "dragon"
+		local bodyCol = petType.bodyColor
+		local wingCol = petType.wingColor
+		local isAscended = (petKey == "void_dragon" or petLevel >= 15)
+
+		if species == "dragon" then
+			wings, tailSegs = buildDragonRig(model, petKey, b, w, bodyCol, wingCol, accentCol, isAscended)
+		else
+			wings, tailSegs = buildCompanionRig(model, petKey, species, b, w, bodyCol, wingCol, accentCol, isAscended)
+		end
+	end
+
+	local orbitGem: Part? = nil
+	if petLevel >= 5 or (petType.rarity ~= "Common" and petType.rarity ~= "Uncommon") then
+		local gem = Instance.new("Part")
+		gem.Name = "OrbitStarGem"
+		gem.Size = Vector3.new(0.32, 0.32, 0.32)
+		gem.Color = accentCol
+		gem.Material = Enum.Material.Neon
+		gem.Anchored = true
+		gem.CanCollide = false
+		gem.CanTouch = false
+		gem.CanQuery = false
+		gem.CastShadow = false
+		gem.Parent = model
+		orbitGem = gem
 	end
 
 	model.Parent = Workspace
-	return model, wings, tailSegs
+	return model, wings, tailSegs, orbitGem
 end
 
-local function spawnPet(player: Player, petKey: string)
+local function spawnPet(player: Player, petKey: string, newlyAdopted: string?)
 	local old = pets[player]
 	if old then
 		old.model:Destroy()
@@ -9778,16 +9976,29 @@ local function spawnPet(player: Player, petKey: string)
 	local petType = GameConfig.GetPetType(petKey)
 	if not petType then return end
 	local lv = math.max(1, DataManager.GetPetLevel(player, petKey))
-	local model, wings, tailSegs = buildPetModel(player.Name, petKey, lv)
+	local model, wings, tailSegs, orbitGem = buildPetModel(player.Name, petKey, lv)
+	local happyAttr = player:GetAttribute("PetHappyTick")
+	local happyNum = if type(happyAttr) == "number" then happyAttr else 0
 	pets[player] = {
 		owner = player,
 		petKey = petKey,
 		model = model,
 		wings = wings,
 		tailSegs = tailSegs,
+		orbitGem = orbitGem,
 		flapPhase = 0,
+		celebrateUntil = os.clock() + 1.0,
+		lastHappyTick = happyNum,
 	}
-	pushPetState(player)
+	local rootPos = (function(): Vector3?
+		local c = player.Character
+		local r = if c then c:FindFirstChild("HumanoidRootPart") else nil
+		return if r and r:IsA("BasePart") then r.Position else nil
+	end)()
+	if rootPos then
+		spawnPetSummonVfx(rootPos + Vector3.new(0, 3.2, 0), petType.accentColor or petType.bodyColor)
+	end
+	pushPetState(player, newlyAdopted)
 	notify(player, petType.name .. " (Lv." .. tostring(lv) .. ") is flying with you!", "Success")
 end
 
@@ -9807,23 +10018,33 @@ local function getOwnerRoot(player: Player): Vector3?
 end
 
 local function onHeartbeat(dt: number)
+	local now = os.clock()
 	for player, pet in pairs(pets) do
 		local rootPos = getOwnerRoot(player)
 		if rootPos then
-			pet.flapPhase += dt * 9.5
+			local happyAttr = player:GetAttribute("PetHappyTick")
+			if type(happyAttr) == "number" and happyAttr > pet.lastHappyTick then
+				pet.lastHappyTick = happyAttr
+				pet.celebrateUntil = now + 0.85
+			end
+
+			local celebrating = now < pet.celebrateUntil
+			pet.flapPhase += dt * (if celebrating then 15.0 else 9.5)
 			local petType = GameConfig.GetPetType(pet.petKey)
 			local flap = math.sin(pet.flapPhase) * 0.55
 
 			local angle = pet.flapPhase * 0.42
 			local targetX = rootPos.X + math.cos(angle) * petType.orbitRadius
 			local targetZ = rootPos.Z + math.sin(angle) * petType.orbitRadius
-			local targetY = rootPos.Y + petType.flightHeight + math.sin(pet.flapPhase * 0.85) * 1.1
+			local celebrateHop = if celebrating then math.abs(math.sin((pet.celebrateUntil - now) * math.pi * 2.2)) * 1.4 else 0
+			local targetY = rootPos.Y + petType.flightHeight + math.sin(pet.flapPhase * 0.85) * 1.1 + celebrateHop
 			local target = Vector3.new(targetX, targetY, targetZ)
 
 			local currentPos = pet.model:GetPivot().Position
 			local newPos = currentPos:Lerp(target, math.clamp(dt * petType.flightSpeed * 0.14, 0, 1))
 			local heading = Vector3.new(-math.sin(angle), math.cos(pet.flapPhase * 0.85) * 0.08, math.cos(angle))
-			local pivotCF = CFrame.lookAt(newPos, newPos + heading)
+			local spinY = if celebrating then ((pet.celebrateUntil - now) * math.pi * 4) else 0
+			local pivotCF = CFrame.lookAt(newPos, newPos + heading) * CFrame.Angles(0, spinY, 0)
 			pet.model:PivotTo(pivotCF)
 
 			-- Animate 2-joint wings smoothly (shoulder stroke + outer phalanx lag)
@@ -9853,6 +10074,14 @@ local function onHeartbeat(dt: number)
 					pRec.part.CFrame = segCF * pRec.relCF
 				end
 			end
+
+			-- Animate orbiting starlight crystal around high-tier/Lv.5+ companions
+			if pet.orbitGem then
+				local oAng = now * 3.1
+				local oR = math.max(2.0, petType.bodySize * 1.15)
+				pet.orbitGem.CFrame = CFrame.new(newPos + Vector3.new(math.cos(oAng) * oR, math.sin(oAng * 1.7) * 0.45, math.sin(oAng) * oR))
+					* CFrame.Angles(now * 2.2, now * 2.8, 0.78)
+			end
 		end
 	end
 end
@@ -9878,7 +10107,7 @@ local function onBuyPet(player: Player, petKey: string)
 	DataManager.SetActivePet(player, petKey)
 	DataManager.NotifyChanged(player)
 	DataManager.SavePlayer(player)
-	spawnPet(player, petKey)
+	spawnPet(player, petKey, petKey)
 end
 
 local function onUpgradePet(player: Player, requestedKey: any)
@@ -11091,6 +11320,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -11319,9 +11549,35 @@ local function spawnBossVfx(pos: Vector3, color: Color3, count: number)
 		p.Color = color
 		p.Anchored = true
 		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.CastShadow = false
 		p.Parent = Workspace
 		Debris:AddItem(p, 0.45)
 	end
+end
+
+local function spawnShockwaveRing(pos: Vector3, color: Color3, startRadius: number, endRadius: number, duration: number)
+	local ring = Instance.new("Part")
+	ring.Name = "BossShockwave"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.32, startRadius, startRadius)
+	ring.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Material = Enum.Material.Neon
+	ring.Color = color
+	ring.Transparency = 0.25
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanTouch = false
+	ring.CanQuery = false
+	ring.CastShadow = false
+	ring.Parent = Workspace
+	TweenService:Create(
+		ring,
+		TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(0.14, endRadius, endRadius), Transparency = 1 }
+	):Play()
+	Debris:AddItem(ring, duration + 0.05)
 end
 
 local function firePetBolt(fromPos: Vector3, toPos: Vector3, color: Color3)
@@ -11335,6 +11591,9 @@ local function firePetBolt(fromPos: Vector3, toPos: Vector3, color: Color3)
 	beam.Color = color
 	beam.Anchored = true
 	beam.CanCollide = false
+	beam.CanTouch = false
+	beam.CanQuery = false
+	beam.CastShadow = false
 	beam.Parent = Workspace
 	Debris:AddItem(beam, 0.16)
 end
@@ -11855,6 +12114,7 @@ local function spawnBoss(bossId: string)
 	}
 	updateBossBar()
 	pushBossState()
+	spawnShockwaveRing(Vector3.new(bc.X, topY + 0.35, bc.Z), cfg.coreColor, 3, 28, 0.7)
 	notify(nil, cfg.icon .. " " .. cfg.name .. " has awakened in the East Boss Citadel!", "Warning")
 end
 
@@ -11865,6 +12125,7 @@ local function defeatBoss()
 
 	local cfg = b.cfg
 	spawnBossVfx(b.root.Position, cfg.coreColor, 20)
+	spawnShockwaveRing(Vector3.new(b.root.Position.X, GameConfig.World.islandTopY + 0.5, b.root.Position.Z), cfg.coreColor, 4, 34, 0.85)
 
 	for plr, dealt in pairs(b.contributors) do
 		if plr.Parent == Players and dealt > 0 then
@@ -11876,6 +12137,7 @@ local function defeatBoss()
 				DataManager.AddCoins(plr, coins)
 				DataManager.AddGems(plr, cfg.gemReward)
 				data.bossKills += 1
+				plr:SetAttribute("PetHappyTick", os.clock())
 
 				local dropStr = ""
 				for oreKey, qty in pairs(cfg.oreDrops) do
@@ -12066,20 +12328,45 @@ local function onHeartbeat(dt: number)
 		b.attackTimer = 0
 		if bestDist < 36 then
 			local strikeCenter = Vector3.new(bc.X, topY + 0.25, bc.Z)
-			local ring = makePart(Workspace, "BossTelegraph", Vector3.new(0.25, 24, 24),
+			local outerRing = makePart(Workspace, "BossTelegraphOuter", Vector3.new(0.22, 24, 24),
 				CFrame.new(strikeCenter) * CFrame.Angles(0, 0, math.rad(90)),
-				Color3.fromRGB(255, 68, 86), Enum.Material.Neon, false, Enum.PartType.Cylinder, 0.55)
-			Debris:AddItem(ring, 1.25)
+				Color3.fromRGB(255, 68, 86), Enum.Material.Neon, false, Enum.PartType.Cylinder, 0.68)
+			outerRing.CanQuery = false
+			outerRing.CanTouch = false
+			outerRing.CastShadow = false
+			Debris:AddItem(outerRing, 1.2)
+
+			local chargeDisc = makePart(Workspace, "BossTelegraphCharge", Vector3.new(0.26, 2, 2),
+				CFrame.new(strikeCenter + Vector3.new(0, 0.04, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(255, 118, 92), Enum.Material.Neon, false, Enum.PartType.Cylinder, 0.42)
+			chargeDisc.CanQuery = false
+			chargeDisc.CanTouch = false
+			chargeDisc.CastShadow = false
+			TweenService:Create(
+				chargeDisc,
+				TweenInfo.new(1.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+				{ Size = Vector3.new(0.26, 24, 24), Transparency = 0.22 }
+			):Play()
+			Debris:AddItem(chargeDisc, 1.2)
 
 			local capturedDmg = b.cfg.attackDamage
+			local capturedCore = b.cfg.coreColor
 			task.delay(1.15, function()
 				if not activeBoss then return end
+				spawnShockwaveRing(strikeCenter, Color3.fromRGB(255, 86, 86), 6, 30, 0.45)
+				spawnBossVfx(strikeCenter + Vector3.new(0, 1.5, 0), capturedCore, 10)
 				for _, plr in ipairs(Players:GetPlayers()) do
 					local c = plr.Character
 					local h = c and c:FindFirstChildOfClass("Humanoid")
 					local r = c and c:FindFirstChild("HumanoidRootPart")
-					if h and r and r:IsA("BasePart") and (r.Position - strikeCenter).Magnitude <= 12.5 then
-						h:TakeDamage(capturedDmg)
+					if h and r and r:IsA("BasePart") then
+						local offset = r.Position - strikeCenter
+						if offset.Magnitude <= 12.5 then
+							h:TakeDamage(capturedDmg)
+							local flat = Vector3.new(offset.X, 0, offset.Z)
+							local pushDir = if flat.Magnitude > 0.1 then flat.Unit else Vector3.new(0, 0, 1)
+							r.AssemblyLinearVelocity = pushDir * 36 + Vector3.new(0, 18, 0)
+						end
 					end
 				end
 			end)
@@ -13258,7 +13545,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local AssetIds = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("AssetIds"))
 local DataManager = require(script.Parent:WaitForChild("DataManager"))
+local AssetLoader = require(script.Parent:WaitForChild("AssetLoader"))
 
 DataManager.Init()
 
@@ -13435,9 +13724,60 @@ local function addTierAura(tool: Tool, target: BasePart, tier: number, glow: Col
 	end
 end
 
+local function tryBuildCustomTool(toolName: string, kind: string, assetKey: string, tier: number, grip: CFrame, glow: Color3): Tool?
+	local customModel = AssetLoader.TrySpawnModel("Tool_" .. kind, AssetIds.Tools[assetKey])
+	if not customModel then
+		return nil
+	end
+
+	local handle: BasePart? = customModel:FindFirstChild("Handle", true) :: BasePart?
+	if not handle or not handle:IsA("BasePart") then
+		handle = customModel.PrimaryPart or customModel:FindFirstChildWhichIsA("BasePart", true)
+	end
+	if not handle then
+		customModel:Destroy()
+		return nil
+	end
+
+	local tool = Instance.new("Tool")
+	tool.Name = toolName
+	tool:SetAttribute("ToolKind", kind)
+	tool.RequiresHandle = true
+	tool.Grip = grip
+
+	handle.Name = "Handle"
+	handle.Anchored = false
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.Massless = true
+	handle.Parent = tool
+
+	for _, desc in ipairs(customModel:GetDescendants()) do
+		if desc:IsA("BasePart") and desc ~= handle then
+			desc.Anchored = false
+			desc.CanCollide = false
+			desc.CanQuery = false
+			desc.Massless = true
+			desc.Parent = tool
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = handle
+			w.Part1 = desc
+			w.Parent = desc
+		end
+	end
+	customModel:Destroy()
+
+	addTierAura(tool, handle, tier, glow)
+	return tool
+end
+
 local function buildWateringCan(tier: number): Tool
 	local st = styleForTier(tier)
 	local rankName = (GameConfig.Tools.wateringCan.tiers[tier] and GameConfig.Tools.wateringCan.tiers[tier].name) or "Wood"
+	local customTool = tryBuildCustomTool("WateringCan (" .. rankName .. ")", "WateringCan", "WateringCan", tier,
+		CFrame.new(0, 0.35, 0.15) * CFrame.Angles(math.rad(-15), 0, 0), st.glow)
+	if customTool then return customTool end
+
 	local tool = Instance.new("Tool")
 	tool.Name = "WateringCan (" .. rankName .. ")"
 	tool:SetAttribute("ToolKind", "WateringCan")
@@ -13477,6 +13817,10 @@ end
 local function buildHarvestBasket(tier: number): Tool
 	local st = styleForTier(tier)
 	local rankName = (GameConfig.Tools.harvestBasket.tiers[tier] and GameConfig.Tools.harvestBasket.tiers[tier].name) or "Wood"
+	local customTool = tryBuildCustomTool("HarvestBasket (" .. rankName .. ")", "HarvestBasket", "HarvestBasket", tier,
+		CFrame.new(0, 0.68, 0), st.glow)
+	if customTool then return customTool end
+
 	local tool = Instance.new("Tool")
 	tool.Name = "HarvestBasket (" .. rankName .. ")"
 	tool:SetAttribute("ToolKind", "HarvestBasket")
@@ -13510,6 +13854,10 @@ end
 local function buildSkyPickaxe(tier: number): Tool
 	local st = styleForTier(tier)
 	local rankName = (GameConfig.Tools.pickaxe.tiers[tier] and GameConfig.Tools.pickaxe.tiers[tier].name) or "Wood"
+	local customTool = tryBuildCustomTool("SkyPickaxe (" .. rankName .. ")", "SkyPickaxe", "CrystalPickaxe", tier,
+		CFrame.new(0, -0.8, 0), st.glow)
+	if customTool then return customTool end
+
 	local tool = Instance.new("Tool")
 	tool.Name = "SkyPickaxe (" .. rankName .. ")"
 	tool:SetAttribute("ToolKind", "SkyPickaxe")
@@ -13549,6 +13897,10 @@ end
 local function buildCelestialBlade(tier: number): Tool
 	local st = styleForTier(tier)
 	local rankName = (GameConfig.Tools.skyBlade.tiers[tier] and GameConfig.Tools.skyBlade.tiers[tier].name) or "Wood"
+	local customTool = tryBuildCustomTool("CelestialBlade (" .. rankName .. ")", "CelestialBlade", "CelestialBlade", tier,
+		CFrame.new(0, -0.45, 0) * CFrame.Angles(math.rad(-15), 0, 0), st.glow)
+	if customTool then return customTool end
+
 	local tool = Instance.new("Tool")
 	tool.Name = "CelestialBlade (" .. rankName .. ")"
 	tool:SetAttribute("ToolKind", "CelestialBlade")
@@ -13628,6 +13980,14 @@ local function rebuildPlayerTools(player: Player)
 	}
 
 	for _, tool in ipairs(built) do
+		local kind = tostring(tool:GetAttribute("ToolKind") or "")
+		local tier = if kind == "WateringCan" then data.toolLevel
+			elseif kind == "HarvestBasket" then data.basketLevel
+			elseif kind == "SkyPickaxe" then data.pickaxeLevel
+			else data.bladeLevel
+		local st = styleForTier(tier)
+		tool:SetAttribute("ToolGlow", st.glow)
+		tool:SetAttribute("ToolTier", tier)
 		if equippedKind and tool:GetAttribute("ToolKind") == equippedKind and char then
 			tool.Parent = char
 		else
@@ -13695,6 +14055,7 @@ local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
 local ClientRemotes = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("ClientRemotes"))
@@ -14256,6 +14617,282 @@ local function spawnPlantBurst(plot: Part)
 	end
 end
 
+local function pulseCameraShake(intensity: number, duration: number)
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local started = os.clock()
+	local conn: RBXScriptConnection? = nil
+	conn = RunService.RenderStepped:Connect(function()
+		local cam = Workspace.CurrentCamera
+		local elapsed = os.clock() - started
+		if not cam or elapsed >= duration then
+			if conn then
+				conn:Disconnect()
+			end
+			return
+		end
+		local decay = 1 - (elapsed / duration)
+		local amp = intensity * decay
+		local ox = (math.random() - 0.5) * 2 * amp
+		local oy = (math.random() - 0.5) * 2 * amp
+		cam.CFrame = cam.CFrame * CFrame.new(ox, oy, 0)
+	end)
+end
+
+local function flashModelHit(target: Instance, color: Color3)
+	local old = target:FindFirstChild("HitFlashHighlight")
+	if old then
+		old:Destroy()
+	end
+	local hl = Instance.new("Highlight")
+	hl.Name = "HitFlashHighlight"
+	hl.Adornee = target
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.FillColor = color
+	hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+	hl.FillTransparency = 0.28
+	hl.OutlineTransparency = 0.1
+	hl.Parent = target
+	TweenService:Create(
+		hl,
+		TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ FillTransparency = 1, OutlineTransparency = 1 }
+	):Play()
+	Debris:AddItem(hl, 0.2)
+end
+
+local function spawnMagnetLoot(origin: Vector3, color: Color3, count: number)
+	for i = 1, count do
+		local orb = Instance.new("Part")
+		orb.Name = "MagnetLootOrb"
+		orb.Shape = Enum.PartType.Ball
+		orb.Size = Vector3.new(0.42, 0.42, 0.42)
+		orb.Material = Enum.Material.Neon
+		orb.Color = color
+		orb.Anchored = true
+		orb.CanCollide = false
+		orb.CanTouch = false
+		orb.CanQuery = false
+		orb.CastShadow = false
+		orb.Position = origin
+		orb.Parent = Workspace
+
+		local a0 = Instance.new("Attachment", orb)
+		a0.Position = Vector3.new(0, 0.14, 0)
+		local a1 = Instance.new("Attachment", orb)
+		a1.Position = Vector3.new(0, -0.14, 0)
+		local trail = Instance.new("Trail", orb)
+		trail.Attachment0 = a0
+		trail.Attachment1 = a1
+		trail.Color = ColorSequence.new(color, Color3.fromRGB(255, 255, 255))
+		trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+		trail.Lifetime = 0.22
+
+		local ang = (i / math.max(1, count)) * math.pi * 2 + math.random() * 0.5
+		local burstTarget = origin + Vector3.new(math.cos(ang) * (1.8 + math.random()), 2.4 + math.random() * 1.4, math.sin(ang) * (1.8 + math.random()))
+		local burstTime = 0.18
+		local flyTime = 0.34 + (i % 3) * 0.04
+		local started = os.clock()
+		local conn: RBXScriptConnection? = nil
+		conn = RunService.Heartbeat:Connect(function()
+			if not orb.Parent then
+				if conn then
+					conn:Disconnect()
+				end
+				return
+			end
+			local elapsed = os.clock() - started
+			local char = player.Character
+			local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+			local playerPos = if root and root:IsA("BasePart") then root.Position + Vector3.new(0, 1, 0) else burstTarget
+
+			if elapsed < burstTime then
+				local t = elapsed / burstTime
+				local ease = 1 - (1 - t) * (1 - t)
+				orb.Position = origin:Lerp(burstTarget, ease)
+			elseif elapsed < (burstTime + flyTime) then
+				local t = (elapsed - burstTime) / flyTime
+				local ease = t * t
+				local mid = burstTarget:Lerp(playerPos, ease)
+				local arc = math.sin(t * math.pi) * 1.4
+				orb.Position = mid + Vector3.new(0, arc, 0)
+				orb.Size = Vector3.new(0.42, 0.42, 0.42) * (1 - t * 0.45)
+			else
+				if conn then
+					conn:Disconnect()
+				end
+				orb:Destroy()
+			end
+		end)
+		Debris:AddItem(orb, 0.9)
+	end
+end
+
+local function spawnHeldToolActionFx(expectedKind: string, targetPos: Vector3, fallbackColor: Color3)
+	local char = player.Character
+	local equippedTool: Tool? = nil
+	local originPos = targetPos + Vector3.new(0, 2, 0)
+	if char then
+		for _, ch in ipairs(char:GetChildren()) do
+			if ch:IsA("Tool") then
+				equippedTool = ch
+				break
+			end
+		end
+		local root = char:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			originPos = root.Position + Vector3.new(0, 1.2, 0)
+		end
+	end
+
+	local fxColor = fallbackColor
+	if equippedTool then
+		local glowAttr = equippedTool:GetAttribute("ToolGlow")
+		if typeof(glowAttr) == "Color3" then
+			fxColor = glowAttr
+		end
+		local handle = equippedTool:FindFirstChild("Handle")
+		if handle and handle:IsA("BasePart") then
+			originPos = handle.Position
+		end
+		if equippedTool:GetAttribute("ToolKind") == expectedKind then
+			pcall(function()
+				equippedTool:Activate()
+			end)
+		end
+	end
+
+	if expectedKind == "WateringCan" then
+		-- Stream glowing water droplets from spout/hand straight to crop soil
+		for i = 1, 6 do
+			local drop = Instance.new("Part")
+			drop.Name = "WaterStreamDrop"
+			drop.Shape = Enum.PartType.Ball
+			drop.Size = Vector3.new(0.28, 0.28, 0.28)
+			drop.Material = Enum.Material.Neon
+			drop.Color = fxColor
+			drop.Transparency = 0.15
+			drop.Anchored = true
+			drop.CanCollide = false
+			drop.CanTouch = false
+			drop.CanQuery = false
+			drop.CastShadow = false
+			drop.Position = originPos
+			drop.Parent = Workspace
+			local endPos = targetPos + Vector3.new((math.random() - 0.5) * 2.2, 0.3, (math.random() - 0.5) * 2.2)
+			local t = TweenService:Create(
+				drop,
+				TweenInfo.new(0.24 + i * 0.025, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+				{ Position = endPos, Size = Vector3.new(0.08, 0.08, 0.08), Transparency = 0.9 }
+			)
+			t:Play()
+			Debris:AddItem(drop, 0.42)
+		end
+	elseif expectedKind == "SkyPickaxe" then
+		-- Sharp crystal shards + shock ring bursting out of the ore vein
+		local flash = Instance.new("Part")
+		flash.Name = "PickImpactRing"
+		flash.Shape = Enum.PartType.Cylinder
+		flash.Size = Vector3.new(0.18, 0.8, 0.8)
+		flash.CFrame = CFrame.new(targetPos) * CFrame.Angles(0, 0, math.rad(90))
+		flash.Material = Enum.Material.Neon
+		flash.Color = fxColor
+		flash.Transparency = 0.2
+		flash.Anchored = true
+		flash.CanCollide = false
+		flash.CanTouch = false
+		flash.CanQuery = false
+		flash.CastShadow = false
+		flash.Parent = Workspace
+		TweenService:Create(
+			flash,
+			TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Size = Vector3.new(0.08, 5.2, 5.2), Transparency = 1 }
+		):Play()
+		Debris:AddItem(flash, 0.3)
+
+		for i = 1, 5 do
+			local shard = Instance.new("Part")
+			shard.Name = "PickImpactShard"
+			shard.Size = Vector3.new(0.22, 0.46, 0.22)
+			shard.Material = Enum.Material.Neon
+			shard.Color = fxColor
+			shard.Anchored = true
+			shard.CanCollide = false
+			shard.CanTouch = false
+			shard.CanQuery = false
+			shard.CastShadow = false
+			shard.CFrame = CFrame.new(targetPos) * CFrame.Angles(math.random() * 3, math.random() * 3, math.random() * 3)
+			shard.Parent = Workspace
+			local ang = (i / 5) * math.pi * 2 + math.random() * 0.4
+			local outPos = targetPos + Vector3.new(math.cos(ang) * 2.6, 1.4 + math.random() * 1.2, math.sin(ang) * 2.6)
+			TweenService:Create(
+				shard,
+				TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Position = outPos, Transparency = 1, Size = Vector3.new(0.06, 0.14, 0.06) }
+			):Play()
+			Debris:AddItem(shard, 0.32)
+		end
+	elseif expectedKind == "CelestialBlade" then
+		-- Sweeping 3D Neon Blade Slash Arc across the Boss hit point
+		local dir = (targetPos - originPos)
+		local yaw = if dir.Magnitude > 0.1 then math.atan2(-dir.X, -dir.Z) else 0
+		local tilt = (math.random() - 0.5) * math.rad(72)
+		local slashCF = CFrame.new(targetPos) * CFrame.Angles(0, yaw, tilt)
+
+		local arc = Instance.new("Part")
+		arc.Name = "BladeSlashArc"
+		arc.Shape = Enum.PartType.Cylinder
+		arc.Size = Vector3.new(0.18, 2.2, 2.2)
+		arc.CFrame = slashCF * CFrame.Angles(0, 0, math.rad(90))
+		arc.Material = Enum.Material.Neon
+		arc.Color = fxColor
+		arc.Transparency = 0.15
+		arc.Anchored = true
+		arc.CanCollide = false
+		arc.CanTouch = false
+		arc.CanQuery = false
+		arc.CastShadow = false
+		arc.Parent = Workspace
+		TweenService:Create(
+			arc,
+			TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{
+				Size = Vector3.new(0.06, 8.6, 8.6),
+				CFrame = slashCF * CFrame.Angles(0, math.rad(38), math.rad(90)),
+				Transparency = 1,
+			}
+		):Play()
+		Debris:AddItem(arc, 0.25)
+	end
+end
+
+local function bouncePlotCrop(plot: Part)
+	local state = plotVisuals[plot]
+	local cropModel = if state then state.crop else nil
+	local scaleValue = if cropModel then cropModel:FindFirstChild("ScaleFactor") else nil
+	if scaleValue and scaleValue:IsA("NumberValue") then
+		local baseScale = scaleValue.Value
+		local up = TweenService:Create(
+			scaleValue,
+			TweenInfo.new(0.11, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Value = baseScale * 1.14 }
+		)
+		up.Completed:Connect(function(playbackState: Enum.PlaybackState)
+			if playbackState == Enum.PlaybackState.Completed and scaleValue.Parent then
+				TweenService:Create(
+					scaleValue,
+					TweenInfo.new(0.16, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out),
+					{ Value = baseScale }
+				):Play()
+			end
+		end)
+		up:Play()
+	end
+end
+
 local function updateVisual(plot: Part, cropName: string?, growth: number, watered: boolean, mutation: string)
 	local state = plotVisuals[plot]
 	if not state then
@@ -14564,7 +15201,7 @@ local function onPlotClick(plot: Part)
 		if remote and remote:IsA("RemoteEvent") then
 			(remote :: RemoteEvent):FireServer(plot.Name, seed)
 		end
-		ClientAudio.Play("plant")
+		ClientAudio.PlayCombo("plant", 0.72, 0.98, 6)
 		spawnPlantBurst(plot)
 		FloatingPopup.SpawnText(popupPos, "Planted!", Color3.fromRGB(150, 255, 150))
 	elseif growth < 1 then
@@ -14572,16 +15209,21 @@ local function onPlotClick(plot: Part)
 		if remote and remote:IsA("RemoteEvent") then
 			(remote :: RemoteEvent):FireServer(plot.Name)
 		end
-		ClientAudio.Play("water", nil, 1.15)
+		ClientAudio.PlayCombo("water", 0.75, 1.05, 8)
 		spawnWaterSplash(plot)
+		spawnHeldToolActionFx("WateringCan", plot.Position + Vector3.new(0, 0.8, 0), Color3.fromRGB(92, 220, 255))
+		bouncePlotCrop(plot)
 		FloatingPopup.SpawnText(popupPos, "+Speed!", Color3.fromRGB(120, 180, 255))
 	else
 		local remote = ClientRemotes.Get("HarvestPlant")
 		if remote and remote:IsA("RemoteEvent") then
 			(remote :: RemoteEvent):FireServer(plot.Name)
 		end
-		ClientAudio.Play("harvest")
+		ClientAudio.PlayCombo("harvest", 0.8, 0.96, 8)
 		spawnHarvestSparkles(plot, Color3.fromRGB(255, 215, 0))
+		spawnMagnetLoot(popupPos, Color3.fromRGB(255, 218, 92), 5)
+		bouncePlotCrop(plot)
+		pulseCameraShake(0.11, 0.11)
 		FloatingPopup.SpawnText(popupPos, "+Coins!", Color3.fromRGB(255, 215, 0))
 	end
 end
@@ -14618,7 +15260,11 @@ local function onInputBegan(input: InputObject, processed: boolean)
 				if remote and remote:IsA("RemoteEvent") then
 					(remote :: RemoteEvent):FireServer(oreNode.Name)
 				end
-				ClientAudio.Play("harvest")
+				ClientAudio.PlayCombo("harvest", 0.78, 1.05, 6)
+				flashModelHit(oreNode, Color3.fromRGB(160, 238, 255))
+				spawnHeldToolActionFx("SkyPickaxe", result.Position, Color3.fromRGB(122, 232, 255))
+				spawnMagnetLoot(result.Position + Vector3.new(0, 1.2, 0), Color3.fromRGB(130, 232, 255), 3)
+				pulseCameraShake(0.16, 0.12)
 				FloatingPopup.SpawnText(result.Position + Vector3.new(0, 2.5, 0), "⛏ Hit!", Color3.fromRGB(140, 232, 255))
 			end
 			return
@@ -14632,7 +15278,10 @@ local function onInputBegan(input: InputObject, processed: boolean)
 				if remote and remote:IsA("RemoteEvent") then
 					(remote :: RemoteEvent):FireServer()
 				end
-				ClientAudio.Play("combo")
+				ClientAudio.PlayCombo("combo", 0.85, 1.0, 6)
+				flashModelHit(bossModel, Color3.fromRGB(255, 196, 120))
+				spawnHeldToolActionFx("CelestialBlade", result.Position, Color3.fromRGB(255, 198, 92))
+				pulseCameraShake(0.22, 0.14)
 				FloatingPopup.SpawnText(result.Position + Vector3.new(0, 3, 0), "⚔ Slash!", Color3.fromRGB(255, 198, 92))
 			end
 			return
@@ -14716,7 +15365,70 @@ function FarmVisuals.Init()
 	end
 
 	-- Click / tap a plot to plant, water, or harvest (action auto-chosen by plot state).
-	UserInputService.InputBegan:Connect(onInputBegan)
+	table.insert(connections, UserInputService.InputBegan:Connect(onInputBegan))
+
+	-- Tactile hover highlight on PC/mouse for plots, crystal ore veins, and bosses.
+	if UserInputService.MouseEnabled then
+		local hoverHighlight = Instance.new("Highlight")
+		hoverHighlight.Name = "TargetHoverHighlight"
+		hoverHighlight.DepthMode = Enum.HighlightDepthMode.Occluded
+		hoverHighlight.FillTransparency = 0.8
+		hoverHighlight.OutlineTransparency = 0.15
+		hoverHighlight.Enabled = false
+		hoverHighlight.Parent = Workspace
+
+		local lastHoverCheck = 0
+		table.insert(connections, RunService.RenderStepped:Connect(function()
+			local now = os.clock()
+			if (now - lastHoverCheck) < 0.06 then
+				return
+			end
+			lastHoverCheck = now
+
+			local camera = Workspace.CurrentCamera
+			if not camera then
+				hoverHighlight.Enabled = false
+				hoverHighlight.Adornee = nil
+				return
+			end
+			local mousePos = UserInputService:GetMouseLocation()
+			local ray = camera:ScreenPointToRay(mousePos.X, mousePos.Y)
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Blacklist
+			params.FilterDescendantsInstances = if player.Character then { player.Character } else {}
+			local result = Workspace:Raycast(ray.Origin, ray.Direction * 180, params)
+			if result then
+				local plot = plotFromHit(result.Instance)
+				if plot then
+					local growth = plot:GetAttribute("Growth")
+					local isRipe = type(growth) == "number" and growth >= 1
+					hoverHighlight.OutlineColor = if isRipe then Color3.fromRGB(255, 218, 92) else Color3.fromRGB(130, 238, 165)
+					hoverHighlight.FillColor = hoverHighlight.OutlineColor
+					hoverHighlight.Adornee = plot
+					hoverHighlight.Enabled = true
+					return
+				end
+				local oreNode = oreNodeFromHit(result.Instance)
+				if oreNode and oreNode:GetAttribute("Active") == true then
+					hoverHighlight.OutlineColor = Color3.fromRGB(120, 228, 255)
+					hoverHighlight.FillColor = hoverHighlight.OutlineColor
+					hoverHighlight.Adornee = oreNode
+					hoverHighlight.Enabled = true
+					return
+				end
+				local bossModel = bossFromHit(result.Instance)
+				if bossModel then
+					hoverHighlight.OutlineColor = Color3.fromRGB(255, 145, 92)
+					hoverHighlight.FillColor = hoverHighlight.OutlineColor
+					hoverHighlight.Adornee = bossModel
+					hoverHighlight.Enabled = true
+					return
+				end
+			end
+			hoverHighlight.Enabled = false
+			hoverHighlight.Adornee = nil
+		end))
+	end
 end
 
 FarmVisuals.Init()
@@ -15094,6 +15806,115 @@ local function makeItemBadge(
 		local t = makeLabel(box, tagText, UDim2.new(1, -4, 0, 15), UDim2.new(0, 2, 1, -16), THEME.white, 10, Enum.Font.GothamBold)
 		t.BackgroundColor3 = rCol
 		t.BackgroundTransparency = 0.05
+		Instance.new("UICorner", t).CornerRadius = UDim.new(0, 5)
+	end
+	return box
+end
+
+-- Live rotating 3D ViewportFrame miniature for Pet & Boss shop cards
+local function make3DPreviewBadge(
+	parent: Instance,
+	kind: string,
+	rarity: string,
+	primaryColor: Color3?,
+	accentColor: Color3?,
+	tagText: string?,
+	pos: UDim2,
+	boxSize: number?
+): Frame
+	local sz = boxSize or 52
+	local rCol = RARITY_COLORS[rarity] or THEME.emerald
+	local bodyCol = primaryColor or rCol
+	local glowCol = accentColor or THEME.gold
+	local darkBg = Color3.new(rCol.R * 0.20 + 0.05, rCol.G * 0.20 + 0.05, rCol.B * 0.22 + 0.07)
+	local box = makeFrame(parent, UDim2.fromOffset(sz, sz), pos, darkBg, 0, 12, rCol, if sz >= 80 then 2.4 else 1.8, 0.12)
+
+	local vp = Instance.new("ViewportFrame")
+	vp.Size = UDim2.fromScale(1, if tagText and tagText ~= "" then 0.78 else 1)
+	vp.BackgroundTransparency = 1
+	vp.Ambient = Color3.fromRGB(190, 200, 210)
+	vp.LightColor = Color3.fromRGB(255, 248, 232)
+	vp.LightDirection = Vector3.new(-0.5, -0.7, -0.5)
+	vp.Parent = box
+
+	local world = Instance.new("WorldModel")
+	world.Parent = vp
+
+	local model = Instance.new("Model")
+	model.Parent = world
+
+	local function vpPart(name: string, size: Vector3, cf: CFrame, col: Color3, mat: Enum.Material, meshType: Enum.MeshType?)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = cf
+		p.Color = col
+		p.Material = mat
+		p.Anchored = true
+		p.CanCollide = false
+		if meshType then
+			local m = Instance.new("SpecialMesh")
+			m.MeshType = meshType
+			m.Parent = p
+		end
+		p.Parent = model
+		return p
+	end
+
+	if kind == "boss" then
+		vpPart("Torso", Vector3.new(1.5, 1.4, 1.1), CFrame.new(0, -0.1, 0), bodyCol, Enum.Material.Basalt, Enum.MeshType.Sphere)
+		vpPart("Core", Vector3.new(0.65, 0.65, 0.65), CFrame.new(0, -0.05, -0.45), glowCol, Enum.Material.Neon, Enum.MeshType.Sphere)
+		vpPart("Head", Vector3.new(0.85, 0.85, 0.85), CFrame.new(0, 0.82, -0.1), bodyCol, Enum.Material.Basalt, Enum.MeshType.Head)
+		for _, sx in ipairs({ -1, 1 }) do
+			vpPart("Horn", Vector3.new(0.26, 0.82, 0.26),
+				CFrame.new(sx * 0.42, 1.25, 0.05) * CFrame.Angles(math.rad(-18), 0, -sx * math.rad(22)),
+				glowCol, Enum.Material.Neon, Enum.MeshType.Sphere)
+			vpPart("Shoulder", Vector3.new(0.75, 0.65, 0.75), CFrame.new(sx * 0.95, 0.35, 0), bodyCol, Enum.Material.Slate, Enum.MeshType.Sphere)
+		end
+	elseif kind == "dragon" or kind == "phoenix" or kind == "owl" or kind == "griffin" then
+		vpPart("Body", Vector3.new(1.0, 0.9, 1.35), CFrame.new(0, -0.15, 0.1), bodyCol, Enum.Material.SmoothPlastic, Enum.MeshType.Sphere)
+		vpPart("Head", Vector3.new(0.78, 0.68, 0.88), CFrame.new(0, 0.58, -0.58), bodyCol, Enum.Material.SmoothPlastic, Enum.MeshType.Head)
+		vpPart("Snout", Vector3.new(0.45, 0.34, 0.65), CFrame.new(0, 0.48, -0.96), bodyCol, Enum.Material.SmoothPlastic, Enum.MeshType.Sphere)
+		for _, sx in ipairs({ -1, 1 }) do
+			vpPart("Eye", Vector3.new(0.14, 0.14, 0.18), CFrame.new(sx * 0.24, 0.64, -0.92), glowCol, Enum.Material.Neon, Enum.MeshType.Sphere)
+			vpPart("Horn", Vector3.new(0.14, 0.52, 0.16),
+				CFrame.new(sx * 0.24, 1.0, -0.45) * CFrame.Angles(math.rad(-25), 0, -sx * math.rad(16)),
+				glowCol, Enum.Material.Metal, Enum.MeshType.Sphere)
+			vpPart("Wing", Vector3.new(1.15, 0.08, 0.82),
+				CFrame.new(sx * 0.95, 0.28, 0.15) * CFrame.Angles(0, sx * math.rad(-14), sx * math.rad(22)),
+				glowCol, Enum.Material.Glass, Enum.MeshType.Sphere)
+		end
+	else
+		vpPart("Body", Vector3.new(1.0, 0.95, 1.25), CFrame.new(0, -0.15, 0.05), bodyCol, Enum.Material.SmoothPlastic, Enum.MeshType.Sphere)
+		vpPart("Head", Vector3.new(0.82, 0.78, 0.82), CFrame.new(0, 0.62, -0.48), bodyCol, Enum.Material.SmoothPlastic, Enum.MeshType.Head)
+		for _, sx in ipairs({ -1, 1 }) do
+			vpPart("Eye", Vector3.new(0.15, 0.15, 0.15), CFrame.new(sx * 0.22, 0.68, -0.84), glowCol, Enum.Material.Neon, Enum.MeshType.Sphere)
+			vpPart("EarOrWing", Vector3.new(0.32, 0.56, 0.24),
+				CFrame.new(sx * 0.34, 1.05, -0.38) * CFrame.Angles(0, 0, -sx * math.rad(16)),
+				glowCol, Enum.Material.Neon, Enum.MeshType.Sphere)
+		end
+	end
+
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 36
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+
+	local angle = math.random() * math.pi * 2
+	local conn = RunService.RenderStepped:Connect(function(dt: number)
+		angle += dt * 1.15
+		local r = 3.55
+		cam.CFrame = CFrame.lookAt(Vector3.new(math.sin(angle) * r, 0.85, math.cos(angle) * r), Vector3.new(0, 0.18, -0.1))
+	end)
+	vp.Destroying:Connect(function()
+		conn:Disconnect()
+	end)
+
+	if tagText and tagText ~= "" then
+		local t = makeLabel(box, tagText, UDim2.new(1, -4, 0, 15), UDim2.new(0, 2, 1, -16), THEME.white, 10, Enum.Font.GothamBold)
+		t.BackgroundColor3 = rCol
+		t.BackgroundTransparency = 0.05
+		t.ZIndex = 3
 		Instance.new("UICorner", t).CornerRadius = UDim.new(0, 5)
 	end
 	return box
@@ -16287,7 +17108,7 @@ local function buildBossModal()
 		if not bCfg then continue end
 		local row = makeFrame(scrollFrame, UDim2.new(1, 0, 0, 82), UDim2.new(), THEME.white, 0, 12, THEME.hairline, 1.2, 0)
 		row.LayoutOrder = idx
-		makeItemBadge(row, bCfg.icon, bCfg.rarity, bCfg.coreColor, "BOSS", UDim2.new(0, 10, 0.5, -26))
+		make3DPreviewBadge(row, "boss", bCfg.rarity, bCfg.bodyColor, bCfg.coreColor, "BOSS", UDim2.new(0, 10, 0.5, -26))
 		makeLabel(row, bCfg.name .. " (" .. bCfg.rarity .. ")", UDim2.new(1, -235, 0, 24), UDim2.new(0, 72, 0, 10), THEME.ink, 16, Enum.Font.GothamBold, Enum.TextXAlignment.Left)
 		makeLabel(row, "HP: " .. formatNumber(bCfg.maxHp) .. " · Reward: +" .. formatNumber(bCfg.coinReward) .. "c +" .. tostring(bCfg.gemReward) .. "💎 + Guardian Cores",
 			UDim2.new(1, -235, 0, 32), UDim2.new(0, 72, 0, 38), THEME.mutedInk, 12, Enum.Font.GothamMedium, Enum.TextXAlignment.Left)
@@ -16746,7 +17567,7 @@ buildPetShop = function()
 			if isActive then THEME.emerald else THEME.hairline, 1.3, 0)
 		row.LayoutOrder = index + 1
 
-		makeItemBadge(row, petType.icon or "🐉", petType.rarity or "Rare", petType.bodyColor,
+		make3DPreviewBadge(row, petType.species or "dragon", petType.rarity or "Rare", petType.bodyColor, petType.accentColor or petType.wingColor,
 			if owned then ("Lv." .. tostring(pLv)) else string.upper(string.sub(petType.rarity or "PET", 1, 4)),
 			UDim2.new(0, 10, 0.5, -26))
 		makeLabel(row, petType.name .. (if isActive then " · Flying" else ""),
@@ -17746,14 +18567,77 @@ if landUpdatedRemote and landUpdatedRemote:IsA("RemoteEvent") then
 	end)
 end
 
+local activeAdoptCard: Frame? = nil
+local function showPetAdoptionBanner(petKey: string)
+	local petType = GameConfig.GetPetType(petKey)
+	if not petType then return end
+	if activeAdoptCard and activeAdoptCard.Parent then
+		activeAdoptCard:Destroy()
+	end
+
+	local rCol = RARITY_COLORS[petType.rarity or "Rare"] or THEME.gold
+	local card = makeFrame(gui, UDim2.fromOffset(380, 138), UDim2.new(0.5, -190, 0, 84), THEME.slateCard, 0.04, 18, rCol, 2.5, 0.05)
+	card.ZIndex = 40
+	activeAdoptCard = card
+
+	local scale = Instance.new("UIScale", card)
+	scale.Scale = 0.72
+	TweenService:Create(scale, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+	make3DPreviewBadge(
+		card,
+		petType.species or "dragon",
+		petType.rarity or "Rare",
+		petType.bodyColor,
+		petType.accentColor or petType.wingColor,
+		string.upper(petType.rarity or "PET"),
+		UDim2.new(0, 14, 0.5, -52),
+		104
+	)
+
+	makeLabel(card, "✨ COMPANION ADOPTED!", UDim2.new(1, -138, 0, 20), UDim2.new(0, 130, 0, 12), rCol, 11, Enum.Font.GothamBlack, Enum.TextXAlignment.Left)
+	makeLabel(card, petType.name, UDim2.new(1, -138, 0, 26), UDim2.new(0, 130, 0, 32), THEME.cream, 18, Enum.Font.GothamBlack, Enum.TextXAlignment.Left)
+	local statsText = string.format("+%d%% All Coins  •  %d Boss DPS", math.floor((petType.coinBonus or 0) * 100), petType.bossDps or 0)
+	makeLabel(card, statsText, UDim2.new(1, -138, 0, 20), UDim2.new(0, 130, 0, 60), Color3.fromRGB(162, 236, 188), 12, Enum.Font.GothamSemibold, Enum.TextXAlignment.Left)
+
+	local okBtn = makeButton(card, "AWESOME! ✓", UDim2.new(0, 134, 0, 34), UDim2.new(0, 130, 0, 90), THEME.emerald, THEME.white, 13, 10, rCol)
+	okBtn.ZIndex = 41
+	okBtn.MouseButton1Click:Connect(function()
+		if card.Parent then card:Destroy() end
+	end)
+
+	ClientAudio.PlayCombo("cashout", 0.9, 1.05, 4)
+
+	task.delay(5.5, function()
+		if card.Parent and card == activeAdoptCard then
+			local fadeOut = TweenService:Create(scale, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.85 })
+			fadeOut:Play()
+			fadeOut.Completed:Wait()
+			if card.Parent then card:Destroy() end
+		end
+	end)
+end
+
 local petUpdatedRemote = ClientRemotes.Get("PetUpdated")
 if petUpdatedRemote and petUpdatedRemote:IsA("RemoteEvent") then
 	(petUpdatedRemote :: RemoteEvent).OnClientEvent:Connect(function(payload: any)
 		if type(payload) ~= "table" then return end
+		local newlyKey: string? = if type(payload.newlyAdopted) == "string" then payload.newlyAdopted else nil
+		if not newlyKey and type(payload.pets) == "table" then
+			for k, owned in pairs(payload.pets) do
+				if owned == true and not playerData.pets[k] then
+					newlyKey = k
+					break
+				end
+			end
+		end
 		if type(payload.pets) == "table" then playerData.pets = payload.pets end
 		if type(payload.petLevels) == "table" then playerData.petLevels = payload.petLevels end
 		if type(payload.activePet) == "string" or payload.activePet == nil then
 			playerData.activePet = payload.activePet
+		end
+		if newlyKey then
+			showPetAdoptionBanner(newlyKey)
 		end
 		if currentModal == "petshop" then buildPetShop() end
 	end)
