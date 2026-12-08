@@ -120,25 +120,27 @@ local function buildLobby()
 		CFrame.new(cfg.lobbyCenter.X, topY - 9, cfg.lobbyCenter.Z),
 		GameConfig.Visual.stoneDark, Enum.Material.Slate, false)
 
-	-- Stone balustrade piers around lobby perimeter
+	-- Elliptical balustrade follows the rectangular island edge, with a clear bridge opening.
 	local halfX = cfg.lobbySize.X / 2
 	local halfZ = cfg.lobbySize.Z / 2
 	for index = 1, 40 do
 		local angle = (index - 1) * (math.pi * 2 / 40)
-		local radius = math.min(halfX, halfZ) - 2
-		local x = math.cos(angle) * radius
-		local z = math.sin(angle) * radius
-		local isPier = (index % 5 == 0)
-		decorPart(lobby, "LobbyStone" .. tostring(index),
-			Vector3.new(if isPier then 3.2 else 2.5, if isPier then 2.0 else 1.2, if isPier then 3.2 else 2.5),
-			CFrame.new(cfg.lobbyCenter.X + x, topY + (if isPier then 1.0 else 0.6), cfg.lobbyCenter.Z + z),
-			if isPier then GameConfig.Visual.stoneDark else GameConfig.Visual.stone,
-			if isPier then Enum.Material.Slate else Enum.Material.Cobblestone, true)
-		if isPier then
-			decorPart(lobby, "LobbyPierCap" .. tostring(index),
-				Vector3.new(3.5, 0.3, 3.5),
-				CFrame.new(cfg.lobbyCenter.X + x, topY + 2.15, cfg.lobbyCenter.Z + z),
-				GameConfig.Visual.gold, Enum.Material.Metal, false)
+		local x = math.cos(angle) * (halfX - 2)
+		local z = math.sin(angle) * (halfZ - 2)
+		-- Indices 9–13 face the south bridge approach; leave that route open.
+		if index < 9 or index > 13 then
+			local isPier = (index % 5 == 0)
+			decorPart(lobby, "LobbyStone" .. tostring(index),
+				Vector3.new(if isPier then 3.2 else 2.5, if isPier then 2.0 else 1.2, if isPier then 3.2 else 2.5),
+				CFrame.new(cfg.lobbyCenter.X + x, topY + (if isPier then 1.0 else 0.6), cfg.lobbyCenter.Z + z),
+				if isPier then GameConfig.Visual.stoneDark else GameConfig.Visual.stone,
+				if isPier then Enum.Material.Slate else Enum.Material.Cobblestone, true)
+			if isPier then
+				decorPart(lobby, "LobbyPierCap" .. tostring(index),
+					Vector3.new(3.5, 0.3, 3.5),
+					CFrame.new(cfg.lobbyCenter.X + x, topY + 2.15, cfg.lobbyCenter.Z + z),
+					GameConfig.Visual.gold, Enum.Material.Metal, false)
+			end
 		end
 	end
 
@@ -154,8 +156,8 @@ local function buildLobby()
 
 	-- Decorative Wood & Grass conservatory trees in the lobby corners
 	for _, treePos in ipairs({
-		Vector3.new(-32, 0, 0), Vector3.new(32, 0, 0),
-		Vector3.new(-32, 0, -10), Vector3.new(32, 0, -10),
+		Vector3.new(-32, 0, 4), Vector3.new(32, 0, 0),
+		Vector3.new(-32, 0, 20), Vector3.new(32, 0, -10),
 	}) do
 		decorPart(lobby, "LobbyTreeTrunk", Vector3.new(1.4, 6.5, 1.4),
 			CFrame.new(cfg.lobbyCenter.X + treePos.X, topY + 3.25, cfg.lobbyCenter.Z + treePos.Z),
@@ -193,7 +195,7 @@ local function buildLobby()
 			flowerColors[math.random(1, #flowerColors)], Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
 	end
 
-	-- Wrought-iron lantern posts with warm PointLights
+	-- Wrought-iron lantern posts with warm static lantern accents
 	for index, pos in ipairs({
 		Vector3.new(-16, 0, 10), Vector3.new(16, 0, 10),
 		Vector3.new(-16, 0, -10), Vector3.new(16, 0, -10),
@@ -204,15 +206,9 @@ local function buildLobby()
 		decorPart(lobby, "LobbyPost" .. tostring(index), Vector3.new(0.32, 5.2, 0.32),
 			CFrame.new(cfg.lobbyCenter.X + pos.X, topY + 3.1, cfg.lobbyCenter.Z + pos.Z),
 			GameConfig.Visual.metalDark, Enum.Material.Metal, true)
-		local lantern = decorPart(lobby, "LobbyLantern" .. tostring(index), Vector3.new(0.95, 1.0, 0.95),
+		decorPart(lobby, "LobbyLantern" .. tostring(index), Vector3.new(0.95, 1.0, 0.95),
 			CFrame.new(cfg.lobbyCenter.X + pos.X, topY + 5.9, cfg.lobbyCenter.Z + pos.Z),
 			Color3.fromRGB(255, 224, 155), Enum.Material.Neon, false, Enum.PartType.Ball)
-		local light = Instance.new("PointLight")
-		light.Color = Color3.fromRGB(255, 222, 160)
-		light.Brightness = 1.15
-		light.Range = 22
-		light.Shadows = false
-		light.Parent = lantern
 	end
 
 	-- Cloud cushions under lobby
@@ -287,11 +283,6 @@ local function buildLobby()
 	local doorGlow = decorPart(lobby, "WorldDoorCore", Vector3.new(4.8, 7.2, 0.9),
 		CFrame.new(doorPos + Vector3.new(0, 4.3, 0.28)),
 		Color3.fromRGB(246, 250, 255), Enum.Material.Neon, false)
-	local doorLight = Instance.new("PointLight")
-	doorLight.Color = Color3.fromRGB(220, 240, 255)
-	doorLight.Brightness = 1.4
-	doorLight.Range = 22
-	doorLight.Parent = doorGlow
 	local doorSign = decorPart(lobby, "WorldDoorSign", Vector3.new(8.2, 1.9, 0.5),
 		CFrame.new(doorPos + Vector3.new(0, 10.6, 0.45)),
 		Color3.fromRGB(20, 34, 26), Enum.Material.Slate, false)
@@ -403,7 +394,7 @@ local function buildWorldStore()
 		decorPart(store, "PostCollar", Vector3.new(0.9, 0.3, 0.9), storeCenter + Vector3.new(x, 6.2, 2.4),
 			gold, Enum.Material.Metal, false)
 	end
-	local awningColors = { Color3.fromRGB(29, 99, 66), GameConfig.Visual.cream, GameConfig.Visual.gold }
+	local awningColors = { GameConfig.Palette.forestGreenDeep, GameConfig.Palette.ivory, GameConfig.Palette.warmGold }
 	for i, col in ipairs(awningColors) do
 		decorPart(store, "AwningStripe" .. tostring(i),
 			Vector3.new(16 / #awningColors, 0.38, 10.6),
@@ -411,15 +402,9 @@ local function buildWorldStore()
 				* CFrame.Angles(math.rad(10), 0, 0),
 			col, Enum.Material.Fabric, false)
 	end
-	-- Warm store lantern
-	local storeLantern = decorPart(store, "StoreLantern", Vector3.new(0.85, 0.85, 0.85),
+	-- Warm static store lantern accent; global daylight remains the scene light.
+	decorPart(store, "StoreLantern", Vector3.new(0.85, 0.85, 0.85),
 		storeCenter + Vector3.new(0, 5.6, 2.2), Color3.fromRGB(255, 224, 155), Enum.Material.Neon, false, Enum.PartType.Ball)
-	local sLight = Instance.new("PointLight")
-	sLight.Color = Color3.fromRGB(255, 222, 160)
-	sLight.Brightness = 1.15
-	sLight.Range = 20
-	sLight.Shadows = false
-	sLight.Parent = storeLantern
 
 	-- Framed sign board
 	local sign = decorPart(store, "Sign", Vector3.new(14, 2.4, 0.55), storeCenter + Vector3.new(0, 8.6, 2.7),
@@ -460,7 +445,7 @@ local function buildWorldStore()
 	end
 	decorPart(store, "WeatherCanopy", Vector3.new(8.8, 0.35, 4.8),
 		CFrame.new(cfg.weatherShop + Vector3.new(0, 5.3, 0)) * CFrame.Angles(math.rad(10), 0, 0),
-		Color3.fromRGB(58, 128, 182), Enum.Material.Fabric, false)
+		GameConfig.Palette.glassTint, Enum.Material.Fabric, false)
 	local weatherSign = decorPart(store, "WeatherSign", Vector3.new(8.2, 2.0, 0.45), cfg.weatherShop + Vector3.new(0, 6.4, 2.2),
 		Color3.fromRGB(20, 34, 26), Enum.Material.Slate, false)
 	addSign(weatherSign, "WEATHER SHOP", woodDark, GameConfig.Visual.cream, 48)
@@ -505,7 +490,7 @@ local function buildTradePosts()
 			GameConfig.Visual.gold, Enum.Material.Metal, false)
 		-- Fabric canopy + framed sign
 		decorPart(post, "Roof", Vector3.new(10.2, 0.45, 4.4), pos + Vector3.new(0, 5.65, 0),
-			if index == 1 then GameConfig.Visual.blush else Color3.fromRGB(54, 128, 118),
+			if index == 1 then GameConfig.Palette.berry else GameConfig.Palette.forestGreenDeep,
 			Enum.Material.Fabric, false)
 		local sign = decorPart(post, "Sign", Vector3.new(6.8, 1.7, 0.45), pos + Vector3.new(0, 6.7, 2.2),
 			Color3.fromRGB(20, 34, 26), Enum.Material.Slate, false)
