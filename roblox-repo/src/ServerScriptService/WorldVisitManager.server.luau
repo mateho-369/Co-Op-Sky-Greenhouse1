@@ -888,8 +888,10 @@ local function buildPublicWorlds()
 		end
 
 		-- Dedicated Dragon Sanctuary landmark on the DRAGONS public island.
+		-- Keep the 13-piece native build compact and north of the crop approach:
+		-- 8 architectural parts plus the 5-piece crystal spire; no lights/emitters.
 		if worldCfg.id == "DRAGONS" then
-			local monumentCenter = Vector3.new(c.X, topY, c.Z - 4)
+			local monumentCenter = Vector3.new(c.X, topY, c.Z - 5.5)
 			makePart(m, "SanctuaryMonumentBase", Vector3.new(11, 0.9, 9),
 				CFrame.new(monumentCenter + Vector3.new(0, 0.45, 0)),
 				GameConfig.Visual.stoneDark, Enum.Material.Slate, true)
@@ -919,7 +921,7 @@ local function buildPublicWorlds()
 				GameConfig.Visual.gold, Enum.Material.Metal, false)
 			SculptUtil.buildCrystalSpire(m, "SanctuaryHeart",
 				CFrame.new(monumentCenter + Vector3.new(0, 1.45, 0)),
-				1.45, 4.6, worldCfg.themeColor, Enum.Material.Glass, 0.12)
+				1.45, 3.7, GameConfig.Palette.crystalCyan, Enum.Material.Glass, 0.12)
 		end
 
 		-- Featured Signboard
