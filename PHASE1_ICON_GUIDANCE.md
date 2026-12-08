@@ -25,9 +25,20 @@
 - ទុកកោះផ្សេងៗ, Quarry ឬ Citadel ជាផ្ទៃខាងក្រោយប៉ុណ្ណោះ លុះត្រាតែវាមានក្នុង build ដែលបានសាកល្បង។
 - ពិនិត្យថា UI មិនបាំងមុខតួអង្គ, greenhouse ឬចំណុចសំខាន់។ កុំប្រើឈ្មោះហ្គេមផ្សេង, ស្លាកផ្សេង ឬរូបដែលធ្វើឱ្យអ្នកលេងយល់ថាមានមុខងារមិនទាន់មាន។
 
-## មុនពេលប្រើក្នុង Roblox
+## Item 10 audit — current local art (2026-12-07)
 
-1. បើក experience ក្នុង Roblox Studio ហើយថតរូបពី build ដែលបានសាកល្បង។
-2. ពិនិត្យទំហំរូបដែល Creator Dashboard ទាមទារនៅពេលបង្ហោះ ព្រោះតម្រូវការអាចផ្លាស់ប្ដូរ។
-3. ផ្ទៀងផ្ទាត់ប្រភព និងសិទ្ធិប្រើប្រាស់រូប/តួអង្គទាំងអស់; បើមិនប្រាកដ កុំបង្ហោះរូបនោះ។
-4. មើលរូបនៅទំហំតូច និងលើអេក្រង់ទូរស័ព្ទ មុនសម្រេចប្រើ។
+No image files were edited, replaced, or uploaded. The existing files were inspected visually and their PNG dimensions checked from the file headers:
+
+| Asset | Dimensions | Visual-fit notes |
+|---|---:|---|
+| `public/roblox-assets/roblox-game-icon-512.png` | 512×512 | Square crop keeps the glasshouse and floating island central; the dragon is a clear secondary hero. Rainbow, glow, and fine garden details make it lively, though the detailed illustration may simplify at very small display sizes. |
+| `public/roblox-assets/roblox-thumbnail-16x9.png` | 1920×1080 | 16:9 composition puts the greenhouse island in the center and gives quarry, market, and citadel supporting positions around it. The large dragon and bright rainbow compete somewhat for attention; small props will be lost at mobile preview size. |
+
+The matching copies under `roblox-repo/assets/` are byte-identical to the files under `public/roblox-assets/`. They are concept/promo illustrations, **not verified Roblox Studio screenshots**. The build’s runtime appearance, depiction of every structure, source/artist provenance, and rights for Roblox publication remain unverified. A local download link or a “publish” guide entry is not approval to upload.
+
+## Before any Roblox upload
+
+1. Test the current experience in Roblox Studio and capture the actual build; compare greenhouse, islands, dragon, quarry, market, and citadel silhouettes against the artwork.
+2. Check the current Creator Dashboard image requirements at upload time.
+3. Confirm source and publication rights for every depicted image/character; if unclear, do not upload.
+4. Review both assets at small/mobile sizes and obtain the owner’s explicit approval before changing or publishing them.
