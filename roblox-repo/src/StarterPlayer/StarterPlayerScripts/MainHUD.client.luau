@@ -383,30 +383,24 @@ gui.Parent         = playerGui
 local uiScale = Instance.new("UIScale")
 uiScale.Name = "ResponsiveScale"
 uiScale.Parent = gui
-local viewportConnection: RBXScriptConnection? = nil
-local function updateUIScale()
-	local camera = Workspace.CurrentCamera
-	if not camera then return end
-	local viewport = camera.ViewportSize
-	if viewport.X < 620 then
-		-- Preserve readable type and touch targets; compact layouts below adapt by reflowing.
-		uiScale.Scale = 0.9
-	elseif viewport.X < 900 then
-		uiScale.Scale = 0.88
+local COMPACT_WIDTH = 740
+local NARROW_WIDTH = 360
+local SCALE_BREAKPOINT = 900
+local MIN_COMPACT_SCALE = 0.76
+local MIN_TABLET_SCALE = 0.84
+local MAX_UI_SCALE = 1.05
+local isCompact = false
+local muted = false
+local updateResponsiveLayout: (() -> ())? = nil
+local function updateUIScale(viewport: Vector2)
+	if viewport.X < COMPACT_WIDTH then
+		uiScale.Scale = math.clamp(viewport.X / COMPACT_WIDTH, MIN_COMPACT_SCALE, 0.9)
+	elseif viewport.X < SCALE_BREAKPOINT then
+		uiScale.Scale = MIN_TABLET_SCALE
 	else
-		uiScale.Scale = math.clamp(math.min(viewport.X / 1100, viewport.Y / 680), 0.88, 1.05)
+		uiScale.Scale = math.clamp(math.min(viewport.X / 1100, viewport.Y / 680), MIN_TABLET_SCALE, MAX_UI_SCALE)
 	end
 end
-local function bindViewportCamera()
-	if viewportConnection then viewportConnection:Disconnect() end
-	updateUIScale()
-	local camera = Workspace.CurrentCamera
-	if camera then
-		viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateUIScale)
-	end
-end
-bindViewportCamera()
-Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindViewportCamera)
 
 -- ── Top-Left Telemetry Capsule ───────────────────────────────────────────────
 
@@ -483,7 +477,6 @@ local compactTelemetryElements: { GuiObject } = {
 	beforeRebirthDivider,
 	rebirthLbl,
 	afterRebirthDivider,
-	cratesLbl,
 	beforeSeedDivider,
 	seedChip,
 }
@@ -675,6 +668,12 @@ local muteBtn      = makeButton(sideMenu, "🔊 Sound: On",     UDim2.new(1, 0, 
 local storyMenuBtn = makeButton(sideMenu, "📖 Sky Chronicle", UDim2.new(1, 0, 0, 38), UDim2.new(), THEME.slateCard, THEME.cream, 14, 9, THEME.gold)
 local hideHudMenuBtn = makeButton(sideMenu, "👁 Hide HUD", UDim2.new(1, 0, 0, 38), UDim2.new(), THEME.slateCard, THEME.cream, 14, 9, THEME.gold)
 local closeMenuBtn = makeButton(sideMenu, "✕ Close Menu",     UDim2.new(1, 0, 0, 38), UDim2.new(), THEME.crimson, THEME.white, 14, 9)
+local compactInfoLbl = makeLabel(sideMenu, "", UDim2.new(1, -20, 0, 38), UDim2.new(0, 10, 0, 8), THEME.cream, 12, Enum.Font.GothamBold, Enum.TextXAlignment.Left)
+compactInfoLbl.TextWrapped = true
+local giftsMenuBtn = makeButton(sideMenu, "🎁 Daily Gifts", UDim2.new(1, 0, 0, 38), UDim2.new(), THEME.slateCard, THEME.cream, 14, 9, THEME.gold)
+giftsMenuBtn.LayoutOrder = 7; giftsMenuBtn.ZIndex = 21
+giftsMenuBtn.Visible = false
+compactInfoLbl.LayoutOrder = 0; compactInfoLbl.ZIndex = 21
 teamMenuBtn.LayoutOrder = 1; teamMenuBtn.ZIndex = 21
 privatBtn.LayoutOrder = 2; privatBtn.ZIndex = 21
 muteBtn.LayoutOrder   = 3; muteBtn.ZIndex   = 21
@@ -749,7 +748,9 @@ subTabScroll.BorderSizePixel = 0
 subTabScroll.CanvasSize = UDim2.new(0, 0, 1, 0)
 subTabScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
 subTabScroll.ScrollingDirection = Enum.ScrollingDirection.X
-subTabScroll.ScrollBarThickness = 0
+subTabScroll.ScrollBarThickness = 4
+subTabScroll.ScrollBarImageColor3 = THEME.emerald
+subTabScroll.VerticalScrollBarInset = Enum.ScrollBarInset.None
 subTabScroll.ScrollingEnabled = true
 subTabScroll.Active = true
 subTabScroll.ZIndex = 12
@@ -765,6 +766,12 @@ subTabPad.PaddingLeft = UDim.new(0, 6)
 subTabPad.PaddingRight = UDim.new(0, 6)
 
 local subTabBtns: { [string]: TextButton } = {}
+subTabScroll.InputChanged:Connect(function(input: InputObject)
+	if input.UserInputType == Enum.UserInputType.MouseWheel then
+		local maxScroll = math.max(0, subTabScroll.AbsoluteCanvasSize.X - subTabScroll.AbsoluteSize.X)
+		subTabScroll.CanvasPosition = Vector2.new(math.clamp(subTabScroll.CanvasPosition.X - input.Position.Z * 42, 0, maxScroll), 0)
+	end
+end)
 
 local scrollFrame = Instance.new("ScrollingFrame")
 scrollFrame.Size                 = UDim2.new(1, 0, 1, -64)
@@ -799,6 +806,17 @@ local function showSubTabs(activeKey: string?)
 			btn.BackgroundColor3 = tabBg
 			btn:SetAttribute("BaseBg", tabBg)
 			btn.TextColor3       = if active then THEME.white else THEME.ink
+			if active then
+				task.defer(function()
+					local left = subTabScroll.CanvasPosition.X
+					local right = left + subTabScroll.AbsoluteSize.X
+					local tabLeft = btn.AbsolutePosition.X - subTabScroll.AbsolutePosition.X + left
+					local tabRight = tabLeft + btn.AbsoluteSize.X
+					local target = if tabLeft < left then tabLeft elseif tabRight > right then tabRight - subTabScroll.AbsoluteSize.X else left
+					local maxScroll = math.max(0, subTabScroll.AbsoluteCanvasSize.X - subTabScroll.AbsoluteSize.X)
+					subTabScroll.CanvasPosition = Vector2.new(math.clamp(target, 0, maxScroll), 0)
+				end)
+			end
 		end
 	else
 		subTabBar.Visible = false
@@ -867,12 +885,33 @@ toastStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 toastLbl.Visible = false
 toastLbl.ZIndex  = 30
 
-local function updateResponsiveLayout()
+local storyClaimedCount = 0
+local storyClaimAvailable = false
+local giftClaimAvailable = false
+local function computeResponsiveLabels()
+	local storyText = if storyClaimAvailable then "📖 Claim!" else "📖 " .. tostring(storyClaimedCount) .. "/" .. tostring(#GameConfig.StoryChapters)
+	local giftText = if giftClaimAvailable then "🎁 Claim!" else "🎁 Gifts"
+	storyBtn.Text = if isCompact then (if storyClaimAvailable then "📖 •" else "📖 " .. tostring(storyClaimedCount)) else storyText
+	giftsTopBtn.Text = if isCompact then (if giftClaimAvailable then "🎁 •" else "🎁") else giftText
+	storyBtn.BackgroundColor3 = if storyClaimAvailable then THEME.emerald else THEME.purple
+	storyBtn:SetAttribute("BaseBg", storyBtn.BackgroundColor3)
+	giftsTopBtn.BackgroundColor3 = if giftClaimAvailable then THEME.emerald else THEME.slateCard
+	giftsTopBtn:SetAttribute("BaseBg", giftsTopBtn.BackgroundColor3)
+	quickMuteBtn.Text = if muted then "🔇" else "🔊"
+	muteBtn.Text = if muted then "🔇 Sound: Off" else "🔊 Sound: On"
+	menuBtn.Text = if isCompact and (storyClaimAvailable or giftClaimAvailable) then "☰•" elseif isCompact then "☰" else "☰ Menu"
+	storyMenuBtn.Text = if storyClaimAvailable then "📖 Sky Chronicle •" else "📖 Sky Chronicle"
+	giftsMenuBtn.Text = if giftClaimAvailable then "🎁 Daily Gifts • Claim ready" else "🎁 Daily Gifts"
+	compactInfoLbl.Text = "📦 " .. tostring(cartCrates) .. "/" .. tostring(GameConfig.Delivery.cartCapacity) .. " crates   ✨ x" .. string.format("%.2f", 1 + playerData.rebirths * GameConfig.Economy.rebirthMultiplierPerLevel) .. "\n" .. (seedChip.Text or "🌱 Buy Seeds")
+end
+
+updateResponsiveLayout = function()
 	local camera = Workspace.CurrentCamera
 	if not camera then return end
 	local viewport = camera.ViewportSize
-	local compact = viewport.X < 620
-	local narrow = viewport.X < 360
+	isCompact = viewport.X < COMPACT_WIDTH
+	local compact = isCompact
+	local narrow = viewport.X < NARROW_WIDTH
 
 	for _, element in ipairs(compactTelemetryElements) do
 		if compact and element.Parent == topTelemetry then
@@ -910,7 +949,7 @@ local function updateResponsiveLayout()
 		storyBtn.Size = UDim2.fromOffset(80, 32); storyBtn.TextSize = 13
 		hideHudBtn.Size = UDim2.fromOffset(68, 32); hideHudBtn.Text = "👁 HUD"; hideHudBtn.TextSize = 13
 		quickMuteBtn.Size = UDim2.fromOffset(34, 32); quickMuteBtn.Text = "🔊"; quickMuteBtn.TextSize = 14
-		menuBtn.Size = UDim2.fromOffset(78, 32); menuBtn.Text = "☰ Menu"; menuBtn.TextSize = 13
+		menuBtn.Size = UDim2.fromOffset(78, 32); menuBtn.TextSize = 13
 		actLayout.Padding = UDim.new(0, 6)
 		actPad.PaddingLeft = UDim.new(0, 8)
 		actPad.PaddingRight = UDim.new(0, 8)
@@ -918,7 +957,9 @@ local function updateResponsiveLayout()
 
 	storyMenuBtn.Visible = compact
 	hideHudMenuBtn.Visible = compact
-	sideMenu.Size = UDim2.fromOffset(214, if compact then 292 else 198)
+	sideMenu.Size = UDim2.fromOffset(214, if compact then 392 else 198)
+	compactInfoLbl.Visible = compact
+	giftsMenuBtn.Visible = compact
 
 	-- A two-row dock keeps every primary action thumb-reachable on phones.
 	local dockButtons = {
@@ -984,19 +1025,24 @@ local function updateResponsiveLayout()
 		toastLbl.TextSize = 15
 		toastLbl.Position = UDim2.new(0.5, 0, 0, 66)
 	end
+	computeResponsiveLabels()
 end
 
-local responsiveConnection: RBXScriptConnection? = nil
-local function bindResponsiveCamera()
-	if responsiveConnection then responsiveConnection:Disconnect() end
-	updateResponsiveLayout()
+local viewportConnection: RBXScriptConnection? = nil
+local function applyViewportLayout()
 	local camera = Workspace.CurrentCamera
-	if camera then
-		responsiveConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateResponsiveLayout)
-	end
+	if not camera then return end
+	updateUIScale(camera.ViewportSize)
+	if updateResponsiveLayout then updateResponsiveLayout() end
 end
-bindResponsiveCamera()
-Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindResponsiveCamera)
+local function bindViewportCamera()
+	if viewportConnection then viewportConnection:Disconnect() end
+	applyViewportLayout()
+	local camera = Workspace.CurrentCamera
+	if camera then viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyViewportLayout) end
+end
+bindViewportCamera()
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindViewportCamera)
 
 local function showToast(msg: string, color: Color3)
 	toastGeneration += 1
@@ -1170,15 +1216,8 @@ local function updateTopBar()
 			if val >= ch.target then anyReady = true end
 		end
 	end
-	if anyReady then
-		storyBtn.Text = "📖 Claim!"
-		storyBtn.BackgroundColor3 = THEME.emerald
-		storyBtn:SetAttribute("BaseBg", THEME.emerald)
-	else
-		storyBtn.Text = "📖 " .. tostring(claimedCount) .. "/" .. tostring(#GameConfig.StoryChapters)
-		storyBtn.BackgroundColor3 = THEME.purple
-		storyBtn:SetAttribute("BaseBg", THEME.purple)
-	end
+	storyClaimedCount = claimedCount
+	storyClaimAvailable = anyReady
 
 	-- Server 2x Party Boost Indicator
 	if serverBoost.active and serverBoost.expiresAt > os.time() then
@@ -1201,15 +1240,9 @@ local function updateTopBar()
 			break
 		end
 	end
-	if dailyReady or playtimeReady then
-		giftsTopBtn.Text = "🎁 Claim!"
-		giftsTopBtn.BackgroundColor3 = THEME.emerald
-		giftsTopBtn:SetAttribute("BaseBg", THEME.emerald)
-	else
-		giftsTopBtn.Text = "🎁 Gifts"
-		giftsTopBtn.BackgroundColor3 = THEME.slateCard
-		giftsTopBtn:SetAttribute("BaseBg", THEME.slateCard)
-	end
+	giftClaimAvailable = dailyReady or playtimeReady
+	computeResponsiveLabels()
+
 end
 
 -- ── Seed Shop ────────────────────────────────────────────────────────────────
@@ -2801,6 +2834,12 @@ giftsTopBtn.MouseButton1Click:Connect(function()
 	openModal("🎁 Daily & Playtime Gifts", "gifts")
 	buildRewardsModal()
 end)
+giftsMenuBtn.MouseButton1Click:Connect(function()
+	sideMenu.Visible = false
+	refreshStoreInfo()
+	openModal("🎁 Daily & Playtime Gifts", "gifts")
+	buildRewardsModal()
+end)
 seedsBtn.MouseButton1Click:Connect(function()
 	sideMenu.Visible = false
 	openModal("🌻 Seed Shop", "shop")
@@ -2991,12 +3030,10 @@ if petUpdatedRemote and petUpdatedRemote:IsA("RemoteEvent") then
 	end)
 end
 
-local muted = false
 local function toggleMute()
 	muted = not muted
 	ClientAudio.SetMuted(muted)
-	muteBtn.Text      = if muted then "🔇 Sound: Off" else "🔊 Sound: On"
-	quickMuteBtn.Text = if muted then "🔇" else "🔊"
+	computeResponsiveLabels()
 end
 muteBtn.MouseButton1Click:Connect(toggleMute)
 quickMuteBtn.MouseButton1Click:Connect(toggleMute)
