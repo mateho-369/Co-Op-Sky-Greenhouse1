@@ -6,7 +6,13 @@ export type SfxKind =
   | 'combo'
   | 'purchase'
   | 'cashout'
-  | 'error';
+  | 'error'
+  | 'slash'
+  | 'starfall'
+  | 'dash'
+  | 'bossSlam'
+  | 'bossDefeat'
+  | 'hurt';
 
 class SoundSynth {
   private ctx: AudioContext | null = null;
@@ -94,6 +100,7 @@ class SoundSynth {
         osc.stop(now + 0.25);
         break;
       case 'cashout':
+      case 'bossDefeat':
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(523, now);
         osc.frequency.setValueAtTime(659, now + 0.07);
@@ -103,6 +110,51 @@ class SoundSynth {
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
         osc.start(now);
         osc.stop(now + 0.38);
+        break;
+      case 'slash':
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(480 * jitter, now);
+        osc.frequency.exponentialRampToValueAtTime(160 * jitter, now + 0.14);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.start(now);
+        osc.stop(now + 0.16);
+        break;
+      case 'starfall':
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(920, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.28);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.start(now);
+        osc.stop(now + 0.31);
+        break;
+      case 'dash':
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(860, now + 0.18);
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.start(now);
+        osc.stop(now + 0.21);
+        break;
+      case 'bossSlam':
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(125, now);
+        osc.frequency.exponentialRampToValueAtTime(48, now + 0.3);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+        osc.start(now);
+        osc.stop(now + 0.33);
+        break;
+      case 'hurt':
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(95, now + 0.16);
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.start(now);
+        osc.stop(now + 0.19);
         break;
       case 'error':
         osc.type = 'sawtooth';

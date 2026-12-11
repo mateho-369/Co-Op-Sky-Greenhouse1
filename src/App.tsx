@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DesignArenaHub } from './components/DesignArenaHub';
 import { GameHUD, type ModalKind, type WorldStoreTab } from './components/GameHUD';
 import { TitleOverlay } from './components/TitleOverlay';
 import { soundSynth } from './game/audio';
-import { type TreatProductKey } from './game/config';
+import { type CombatSkillKey, type TreatProductKey } from './game/config';
 import {
   activateWeatherTicket,
+  attackBossBasic,
   buyExtraPlot,
   buyLand,
   buyPet,
@@ -21,20 +23,25 @@ import {
   setTradeOffer,
   startCartDelivery,
   startTrade,
+  summonBoss,
   tickSimulation,
   togglePet,
+  upgradeBlade,
   upgradeTool,
+  useCombatSkill,
   useConsumable,
   waterPlot,
   type GameState,
 } from './game/engine';
-import { mountSkyGreenhouseWorld, type InteractTarget } from './game/world3d';
+import { mountSkyGreenhouseWorld, type InteractTarget, type WorldApi } from './game/world3d';
 
 type Phase = 'title' | 'playing' | 'paused';
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef<GameState>(createInitialGameState());
+  const worldApiRef = useRef<WorldApi | null>(null);
+  const playerPosRef = useRef<[number, number]>([0, 5.5]);
   const phaseRef = useRef<Phase>('title');
   const lastUiSyncRef = useRef<number>(0);
   const lastEventSeqRef = useRef<number>(0);
@@ -48,9 +55,16 @@ export default function App() {
   });
   const [hudState, setHudState] = useState<GameState>(() => stateRef.current);
   const [muted, setMuted] = useState<boolean>(false);
+  const [showDesignArena, setShowDesignArena] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && window.location.search.includes('studio=designarena')) {
+      return true;
+    }
+    return false;
+  });
   const [activeModal, setActiveModal] = useState<ModalKind>(null);
   const [worldTab, setWorldTab] = useState<WorldStoreTab>('weather');
   const [nearbyTarget, setNearbyTarget] = useState<InteractTarget | null>(null);
+  const [playerPos, setPlayerPos] = useState<[number, number]>([0, 5.5]);
   const [toastVisible, setToastVisible] = useState<boolean>(false);
   const toastTimerRef = useRef<number>(0);
 
@@ -152,6 +166,16 @@ export default function App() {
           setActiveModal('trade');
           applyAction(startTrade);
           break;
+        case 'boss':
+          if (stateRef.current.boss.active) {
+            applyAction((s) => attackBossBasic(s, playerPosRef.current), 'slash');
+          } else {
+            setActiveModal('bossArena');
+          }
+          break;
+        case 'bossAltar':
+          setActiveModal('bossArena');
+          break;
       }
     },
     [applyAction],
@@ -160,6 +184,7 @@ export default function App() {
   // Keyboard shortcuts: Start (Enter/Space on Title), Pause (Escape/P), Mute (M)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (showDesignArena) return;
       if (phaseRef.current === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
         e.preventDefault();
         setPhase('playing');
@@ -196,7 +221,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeModal]);
+  }, [activeModal, showDesignArena]);
 
   // Mount Three.js scene ONCE in isolated mountRef
   useEffect(() => {
@@ -206,23 +231,60 @@ export default function App() {
     const cleanup = mountSkyGreenhouseWorld(el, {
       getState: () => stateRef.current,
       getPhase: () => phaseRef.current,
-      onTick: (dt) => {
+      onWorldReady: (api) => {
+        worldApiRef.current = api;
+      },
+      onTick: (dt, playerCtx) => {
+        playerPosRef.current = [playerCtx.x, playerCtx.z];
         const prevComplete = stateRef.current.cartDelivering;
-        const next = tickSimulation(stateRef.current, dt);
+        const prevBossKills = stateRef.current.bossKills;
+        const prevSlamAt = stateRef.current.boss.lastSlamAt;
+        const prevHurtAt = stateRef.current.playerHurtAt;
+        const next = tickSimulation(stateRef.current, dt, Math.random, playerCtx);
         stateRef.current = next;
+        if (next.bossKills > prevBossKills) {
+          soundSynth.play('bossDefeat');
+          setPlayerPos(playerPosRef.current);
+          syncUiNow(next);
+          return;
+        }
+        if (next.playerHurtAt !== prevHurtAt && next.playerHurtAt > 0) {
+          soundSynth.play('hurt');
+          syncUiNow(next);
+        } else if (next.boss.lastSlamAt !== prevSlamAt && next.boss.lastSlamAt > 0) {
+          soundSynth.play('bossSlam');
+        }
         if (prevComplete && !next.cartDelivering) {
           soundSynth.play('cashout');
+          setPlayerPos(playerPosRef.current);
           syncUiNow(next);
           return;
         }
         const now = performance.now();
         if (now - lastUiSyncRef.current >= 120) {
           lastUiSyncRef.current = now;
+          setPlayerPos(playerPosRef.current);
           setHudState(next);
         }
       },
       onInteract: (target) => {
         handleInteractTarget(target);
+      },
+      onAttackBasic: (pos) => {
+        playerPosRef.current = pos;
+        const prevKills = stateRef.current.bossKills;
+        applyAction((s) => attackBossBasic(s, pos), 'slash');
+        if (stateRef.current.bossKills > prevKills) {
+          soundSynth.play('bossDefeat');
+        }
+      },
+      onSkill: (skillKey, pos) => {
+        playerPosRef.current = pos;
+        const prevKills = stateRef.current.bossKills;
+        applyAction((s) => useCombatSkill(s, skillKey, pos), skillKey);
+        if (stateRef.current.bossKills > prevKills) {
+          soundSynth.play('bossDefeat');
+        }
       },
       onNearbyChange: (target) => {
         setNearbyTarget(target);
@@ -231,9 +293,10 @@ export default function App() {
 
     return () => {
       window.clearTimeout(toastTimerRef.current);
+      worldApiRef.current = null;
       cleanup();
     };
-  }, [handleInteractTarget, syncUiNow]);
+  }, [applyAction, handleInteractTarget, syncUiNow]);
 
   const handleStart = () => {
     setPhase('playing');
@@ -255,7 +318,7 @@ export default function App() {
       <div ref={mountRef} className="absolute inset-0 h-full w-full" />
 
       {phase === 'title' ? (
-        <TitleOverlay onStart={handleStart} />
+        <TitleOverlay onStart={handleStart} onOpenDesignArena={() => setShowDesignArena(true)} />
       ) : (
         <GameHUD
           state={hudState}
@@ -265,6 +328,7 @@ export default function App() {
           worldTab={worldTab}
           nearbyTarget={nearbyTarget}
           toastVisible={toastVisible}
+          playerPos={playerPos}
           onOpenModal={(modal, tab) => {
             setActiveModal(modal);
             if (tab) setWorldTab(tab);
@@ -299,6 +363,7 @@ export default function App() {
           }}
           onBuySeed={(cropName) => applyAction((s) => buySeed(s, cropName), 'purchase')}
           onUpgradeTool={(kind) => applyAction((s) => upgradeTool(s, kind), 'purchase')}
+          onUpgradeBlade={() => applyAction(upgradeBlade, 'purchase')}
           onBuyExtraPlot={() => applyAction(buyExtraPlot, 'cashout')}
           onRebirth={() => applyAction(rebirthPlayer, 'combo')}
           onBuyWeather={(key) => applyAction((s) => buyWeatherTicket(s, key), 'purchase')}
@@ -327,8 +392,30 @@ export default function App() {
             applyAction(cancelTrade);
             setActiveModal(null);
           }}
+          onAttackBasic={() => {
+            const prevKills = stateRef.current.bossKills;
+            applyAction((s) => attackBossBasic(s, playerPosRef.current), 'slash');
+            if (stateRef.current.bossKills > prevKills) {
+              soundSynth.play('bossDefeat');
+            }
+          }}
+          onUseSkill={(skillKey: CombatSkillKey) => {
+            const prevKills = stateRef.current.bossKills;
+            applyAction((s) => useCombatSkill(s, skillKey, playerPosRef.current), skillKey);
+            if (stateRef.current.bossKills > prevKills) {
+              soundSynth.play('bossDefeat');
+            }
+          }}
+          onSummonBoss={(bossId: string) => applyAction((s) => summonBoss(s, bossId), 'bossSlam')}
+          onWarpBossArena={() => {
+            worldApiRef.current?.warpToBossArena();
+            playerPosRef.current = [37.5, -17.0];
+            setPlayerPos([37.5, -17.0]);
+            setActiveModal(null);
+          }}
         />
       )}
+      {showDesignArena && <DesignArenaHub onClose={() => setShowDesignArena(false)} />}
     </div>
   );
 }

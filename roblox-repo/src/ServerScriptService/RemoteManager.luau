@@ -37,6 +37,7 @@ local REMOTE_EVENTS: { string } = {
 	"SellOre",
 	"CraftItem",
 	"AttackBoss",
+	"UseCombatSkill",
 	"SpawnBoss",
 	"VisitPlayer",
 	"TeleportZone",

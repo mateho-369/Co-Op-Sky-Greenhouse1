@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { BOSS_ARENA_CENTER, BOSSES } from './config';
 import {
   activateWeatherTicket,
+  attackBossBasic,
   buyExtraPlot,
   buyLand,
   buyPet,
@@ -10,6 +12,7 @@ import {
   confirmTrade,
   createInitialGameState,
   createSeededRng,
+  getBladeDamage,
   getWeatherGrowthBoost,
   harvestPlot,
   loadCart,
@@ -19,8 +22,12 @@ import {
   setTradeOffer,
   startCartDelivery,
   startTrade,
+  stepBossEncounter,
+  summonBoss,
   tickSimulation,
   togglePet,
+  upgradeBlade,
+  useCombatSkill,
   useConsumable,
   waterPlot,
 } from './engine';
@@ -157,3 +164,80 @@ test('extra plots, Star Cake, CosmicStorm weather, and Rebirth progression', () 
   assert.equal(s.rebirths, 1);
   assert.ok(s.coins < 20_000);
 });
+
+test('combat skills, Celestial Blade upgrades, Boss Phase 2 enrage, Aegis block, and rewards', () => {
+  let s = createInitialGameState(createSeededRng(7));
+  s = { ...s, coins: 5000, elapsed: 5 };
+
+  // Upgrade Celestial Blade twice (level 1 -> 3)
+  assert.equal(getBladeDamage(s.bladeLevel), 22);
+  s = upgradeBlade(s);
+  s = upgradeBlade(s);
+  assert.equal(s.bladeLevel, 3);
+  assert.equal(getBladeDamage(s.bladeLevel), 64);
+
+  const bx = BOSS_ARENA_CENTER[0];
+  const bz = BOSS_ARENA_CENTER[2];
+  const arenaPlayerPos: [number, number] = [bx, bz + 5];
+
+  // Boss actively chases player inside arena
+  const chased = stepBossEncounter(s, 0.25, { x: bx, y: 0, z: bz + 6 });
+  assert.ok(chased.boss.z > s.boss.z);
+
+  // Out-of-range strike refuses damage cleanly
+  const outRange = attackBossBasic(s, [0, 0], () => 0.5);
+  assert.equal(outRange.boss.hp, s.boss.hp);
+
+  // Basic strike in range deals damage & crit
+  const prevHp = s.boss.hp;
+  s = attackBossBasic(s, arenaPlayerPos, () => 0.5);
+  assert.equal(s.boss.hp, prevHp - 64);
+
+  // Crescent Slash & Celestial Starfall apply cooldowns, stagger, and trigger Phase 2 below 50% HP
+  s = useCombatSkill(s, 'slash', arenaPlayerPos);
+  assert.ok(s.skillCooldowns.slash > s.elapsed);
+  assert.ok(s.boss.stunnedUntil > s.elapsed);
+
+  // Drop boss below 50% HP via Starfall
+  s = { ...s, boss: { ...s.boss, hp: Math.round(s.boss.maxHp * 0.52) } };
+  s = useCombatSkill(s, 'starfall', arenaPlayerPos);
+  assert.equal(s.boss.phase2, true);
+
+  // Aegis Dash creates barrier and blocks active Shockwave Slam damage
+  s = useCombatSkill(s, 'dash', arenaPlayerPos);
+  assert.ok(s.shieldUntil > s.elapsed);
+  s = {
+    ...s,
+    boss: {
+      ...s.boss,
+      telegraph: {
+        kind: 'slam',
+        label: 'SLAM',
+        x: bx,
+        z: bz + 4,
+        radius: 6.2,
+        startedAt: s.elapsed - 1,
+        firesAt: s.elapsed + 0.05,
+      },
+    },
+  };
+  const hpBeforeSlam = s.playerHp;
+  s = tickSimulation(s, 0.1, createSeededRng(7), { x: bx, y: 0, z: bz + 5 });
+  assert.equal(s.playerHp, hpBeforeSlam);
+  assert.equal(s.boss.telegraph, null);
+
+  // Defeating boss grants Coins, Gems, increments bossKills, and summonBoss respawns Ignis Sky Wyrm
+  const coinsBeforeKill = s.coins;
+  const gemsBeforeKill = s.gems;
+  s = { ...s, elapsed: s.elapsed + 12, boss: { ...s.boss, hp: 30 } };
+  s = attackBossBasic(s, arenaPlayerPos, () => 0.5);
+  assert.equal(s.boss.active, false);
+  assert.equal(s.bossKills, 1);
+  assert.ok(s.coins >= coinsBeforeKill + BOSSES.crystal_golem.coinReward);
+  assert.equal(s.gems, gemsBeforeKill + BOSSES.crystal_golem.gemReward);
+
+  s = summonBoss(s, 'ignis_wyrm');
+  assert.equal(s.boss.active, true);
+  assert.equal(s.boss.id, 'ignis_wyrm');
+});
+

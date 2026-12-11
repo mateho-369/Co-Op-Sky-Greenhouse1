@@ -416,3 +416,121 @@ export const JUICER_MULTIPLIER = 2.5;
 export const DELIVERY_BONUS_MULTIPLIER = 1.5;
 export const REBIRTH_COST = 1_000_000;
 export const REBIRTH_MULTIPLIER_PER_LEVEL = 0.25;
+
+// ── Combat Skills, Celestial Blade & East Boss Citadel ───────────────────────
+export type CombatSkillKey = 'slash' | 'starfall' | 'dash';
+
+export interface CombatSkillConfig {
+  key: CombatSkillKey;
+  hotkey: 'Q' | 'R' | 'C';
+  name: string;
+  cooldown: number;
+  damageMult: number;
+  staggerSeconds: number;
+  shieldDuration?: number;
+  description: string;
+  color: string;
+}
+
+export const COMBAT_SKILLS: Record<CombatSkillKey, CombatSkillConfig> = {
+  slash: {
+    key: 'slash',
+    hotkey: 'Q',
+    name: 'Crescent Slash',
+    cooldown: 4.5,
+    damageMult: 2.6,
+    staggerSeconds: 0.75,
+    description: 'Sweeping crescent wave for 2.6x Blade DMG & brief stagger.',
+    color: '#38bdf8',
+  },
+  starfall: {
+    key: 'starfall',
+    hotkey: 'R',
+    name: 'Celestial Starfall',
+    cooldown: 10.0,
+    damageMult: 4.2,
+    staggerSeconds: 1.1,
+    description: 'Calls 3 sky meteors for 4.2x Blade DMG.',
+    color: '#f59e0b',
+  },
+  dash: {
+    key: 'dash',
+    hotkey: 'C',
+    name: 'Aegis Sky Dash',
+    cooldown: 6.0,
+    damageMult: 0,
+    staggerSeconds: 0,
+    shieldDuration: 1.8,
+    description: '1.8s Aegis Barrier blocking all Boss AoE attacks.',
+    color: '#2dd4bf',
+  },
+};
+
+export interface BladeTierConfig {
+  name: string;
+  cost: number;
+  damage: number;
+}
+
+export const BLADE_TIERS: BladeTierConfig[] = [
+  { name: 'Sky Iron', cost: 0, damage: 22 },
+  { name: 'Azure Steel', cost: 220, damage: 38 },
+  { name: 'Sapphire Edge', cost: 680, damage: 64 },
+  { name: 'Dragonic Blade', cost: 1800, damage: 108 },
+  { name: 'Celestial Omega', cost: 4800, damage: 175 },
+];
+
+export interface BossConfig {
+  id: string;
+  name: string;
+  rarity: 'Rare' | 'Epic' | 'Mythic';
+  maxHp: number;
+  attackDamage: number;
+  coinReward: number;
+  gemReward: number;
+  bodyColor: string;
+  coreColor: string;
+}
+
+export const BOSS_ORDER = ['crystal_golem', 'ignis_wyrm', 'void_overlord'] as const;
+
+export const BOSSES: Record<string, BossConfig> = {
+  crystal_golem: {
+    id: 'crystal_golem',
+    name: 'Elder Crystal Golem',
+    rarity: 'Rare',
+    maxHp: 1200,
+    attackDamage: 24,
+    coinReward: 850,
+    gemReward: 15,
+    bodyColor: '#48566a',
+    coreColor: '#56e4ff',
+  },
+  ignis_wyrm: {
+    id: 'ignis_wyrm',
+    name: 'Ignis Sky Wyrm',
+    rarity: 'Epic',
+    maxHp: 2400,
+    attackDamage: 32,
+    coinReward: 1800,
+    gemReward: 28,
+    bodyColor: '#b43428',
+    coreColor: '#ffb444',
+  },
+  void_overlord: {
+    id: 'void_overlord',
+    name: 'Void Aether Overlord',
+    rarity: 'Mythic',
+    maxHp: 4200,
+    attackDamage: 40,
+    coinReward: 3600,
+    gemReward: 50,
+    bodyColor: '#36265a',
+    coreColor: '#c878ff',
+  },
+};
+
+export const BOSS_ARENA_CENTER: [number, number, number] = [49, 0, -24];
+export const BOSS_ARENA_HALF_SIZE = 14;
+export const BOSS_BRIDGE_BOUNDS = { minX: 24, maxX: 36, minZ: -20, maxZ: -14 };
+

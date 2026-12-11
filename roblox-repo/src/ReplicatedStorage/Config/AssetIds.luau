@@ -8,6 +8,10 @@ local AssetIds = {
 	Conservatory = {
 		Model = "",
 	},
+	Houses = {
+		SkyVillaStarter = "",
+		SkyPalace = "",
+	},
 	Pets = {
 		fairy = "",
 		wolf = "",
@@ -18,11 +22,43 @@ local AssetIds = {
 		phoenix = "",
 		void_dragon = "",
 	},
+	Bosses = {
+		crystal_golem = "",
+		ignis_wyrm = "",
+		void_overlord = "",
+	},
 	Tools = {
 		WateringCan = "",
 		HarvestBasket = "",
 		CrystalPickaxe = "",
 		CelestialBlade = "",
+	},
+	Relics = {
+		GrowthElixir = "",
+		DragonbaneCharm = "",
+		CelestialCrown = "",
+	},
+	Crops = {
+		Sunberry = "",
+		Glowmelon = "",
+		Starberry = "",
+		Starfruit = "",
+		RainbowRose = "",
+		Crystalvine = "",
+		Galaxygrape = "",
+	},
+	Ores = {
+		SkyCopper = "",
+		Sunstone = "",
+		StarCrystal = "",
+		AzureMithril = "",
+		VoidObsidian = "",
+		Aetherium = "",
+	},
+	WorldProps = {
+		DeliveryCart = "",
+		WorldDoor = "",
+		BlacksmithForge = "",
 	},
 	Audio = {
 		plant = "",

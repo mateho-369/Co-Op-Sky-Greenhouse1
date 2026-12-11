@@ -150,8 +150,11 @@ local bossState: {
 	hp: number,
 	maxHp: number,
 	respawnIn: number,
+	phase2: boolean,
+	telegraph: string,
 } = {
 	active = false, id = nil, name = nil, icon = nil, rarity = nil, hp = 0, maxHp = 1, respawnIn = 0,
+	phase2 = false, telegraph = "",
 }
 
 local tradeState: {
@@ -620,7 +623,7 @@ guideLbl.TextWrapped = false
 
 local bossHudBar = makeFrame(
 	gui,
-	UDim2.new(0, 340, 0, 44),
+	UDim2.new(0, 380, 0, 46),
 	UDim2.new(0.5, 0, 0, 12),
 	Color3.fromRGB(24, 16, 32), 0.08, 12,
 	Color3.fromRGB(220, 82, 98), 1.5, 0.2
@@ -628,15 +631,119 @@ local bossHudBar = makeFrame(
 bossHudBar.AnchorPoint = Vector2.new(0.5, 0)
 bossHudBar.Visible = false
 
-local bossHpTrack = makeFrame(bossHudBar, UDim2.new(1, -96, 0, 26), UDim2.new(0, 8, 0.5, -13), Color3.fromRGB(40, 24, 48), 0, 8)
+local bossHpTrack = makeFrame(bossHudBar, UDim2.new(1, -100, 0, 28), UDim2.new(0, 8, 0.5, -14), Color3.fromRGB(40, 24, 48), 0, 8)
 local bossHpFill = makeFrame(bossHpTrack, UDim2.fromScale(1, 1), UDim2.new(), Color3.fromRGB(214, 58, 76), 0, 8)
 local bossHpLbl = makeLabel(bossHpTrack, "🗿 Boss", UDim2.fromScale(1, 1), UDim2.new(), THEME.cream, 12, Enum.Font.GothamBold)
 bossHpLbl.ZIndex = 2
-local bossStrikeQuickBtn = makeButton(bossHudBar, "⚔ Hit [F]", UDim2.new(0, 76, 0, 28), UDim2.new(1, -82, 0.5, -14), THEME.crimson, THEME.white, 12, 8)
-bossStrikeQuickBtn.MouseButton1Click:Connect(function()
+
+local bossTelegraphBanner = makeFrame(
+	gui,
+	UDim2.new(0, 340, 0, 28),
+	UDim2.new(0.5, 0, 0, 62),
+	Color3.fromRGB(168, 28, 42), 0.08, 8,
+	Color3.fromRGB(255, 206, 102), 1.3, 0.2
+)
+bossTelegraphBanner.AnchorPoint = Vector2.new(0.5, 0)
+bossTelegraphBanner.Visible = false
+local bossTelegraphLbl = makeLabel(bossTelegraphBanner, "", UDim2.fromScale(1, 1), UDim2.new(), Color3.fromRGB(255, 246, 224), 12, Enum.Font.GothamBold)
+
+-- ── Combat Skill Dock ([F] Strike · [Q] Crescent · [R] Starfall · [C] Dash) ──
+local skillCooldownEnds: { [string]: number } = {}
+local skillBar = makeFrame(
+	gui,
+	UDim2.new(0, 424, 0, 46),
+	UDim2.new(0.5, 0, 1, -74),
+	Color3.fromRGB(20, 18, 30), 0.1, 12,
+	Color3.fromRGB(224, 178, 86), 1.3, 0.3
+)
+skillBar.AnchorPoint = Vector2.new(0.5, 1)
+skillBar.Visible = false
+
+local skillBarLayout = Instance.new("UIListLayout", skillBar)
+skillBarLayout.FillDirection = Enum.FillDirection.Horizontal
+skillBarLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+skillBarLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+skillBarLayout.SortOrder = Enum.SortOrder.LayoutOrder
+skillBarLayout.Padding = UDim.new(0, 6)
+
+local function fireLocalToolAnim(kind: string, style: string)
+	local ev = player:FindFirstChild("LocalToolAnim")
+	if ev and ev:IsA("BindableEvent") then
+		ev:Fire(kind, style)
+	end
+end
+
+local function triggerBossStrike()
+	local now = os.clock()
+	if (skillCooldownEnds.strike or 0) > now then return end
+	skillCooldownEnds.strike = now + 0.35
 	local r = ClientRemotes.Get("AttackBoss")
 	if r and r:IsA("RemoteEvent") then (r :: RemoteEvent):FireServer() end
+	fireLocalToolAnim("CelestialBlade", "swing")
+	ClientAudio.Play("combo")
+end
+
+local function triggerCombatSkill(skillKey: string)
+	local cfg = GameConfig.CombatSkills and GameConfig.CombatSkills[skillKey]
+	if not cfg then return end
+	local now = os.clock()
+	if (skillCooldownEnds[skillKey] or 0) > now then return end
+	skillCooldownEnds[skillKey] = now + cfg.cooldown
+
+	local r = ClientRemotes.Get("UseCombatSkill")
+	if r and r:IsA("RemoteEvent") then (r :: RemoteEvent):FireServer(skillKey) end
+	if skillKey == "dash" then
+		fireLocalToolAnim("CelestialBlade", "dash")
+		ClientAudio.Play("water")
+	elseif skillKey == "starfall" then
+		fireLocalToolAnim("CelestialBlade", "spin")
+		ClientAudio.Play("harvest")
+	else
+		fireLocalToolAnim("CelestialBlade", "spin")
+		ClientAudio.Play("combo")
+	end
+end
+
+local skillButtons: { [string]: { btn: TextButton, baseText: string, cd: number } } = {}
+local skillSpecs = {
+	{ key = "strike", label = "⚔ Hit [F]", cd = 0.35, color = Color3.fromRGB(192, 52, 68), w = 88 },
+	{ key = "slash", label = "🌀 Slash [Q]", cd = 4.5, color = Color3.fromRGB(48, 128, 188), w = 100 },
+	{ key = "starfall", label = "🌠 Star [R]", cd = 10.0, color = Color3.fromRGB(168, 112, 34), w = 98 },
+	{ key = "dash", label = "🛡 Dash [C]", cd = 6.0, color = Color3.fromRGB(46, 148, 132), w = 102 },
+}
+for i, sp in ipairs(skillSpecs) do
+	local sb = makeButton(skillBar, sp.label, UDim2.new(0, sp.w, 0, 34), UDim2.new(), sp.color, THEME.white, 12, 8, THEME.gold)
+	sb.LayoutOrder = i
+	sb.MouseButton1Click:Connect(function()
+		if sp.key == "strike" then
+			triggerBossStrike()
+		else
+			triggerCombatSkill(sp.key)
+		end
+	end)
+	skillButtons[sp.key] = { btn = sb, baseText = sp.label, cd = sp.cd }
+end
+
+task.spawn(function()
+	while task.wait(0.1) do
+		if skillBar.Visible then
+			local now = os.clock()
+			for key, info in pairs(skillButtons) do
+				local rem = (skillCooldownEnds[key] or 0) - now
+				if rem > 0.08 then
+					info.btn.Text = string.format("%.1fs", rem)
+					info.btn.BackgroundTransparency = 0.35
+				else
+					info.btn.Text = info.baseText
+					info.btn.BackgroundTransparency = 0
+				end
+			end
+		end
+	end
 end)
+
+local bossStrikeQuickBtn = makeButton(bossHudBar, "⚔ Hit [F]", UDim2.new(0, 80, 0, 28), UDim2.new(1, -86, 0.5, -14), THEME.crimson, THEME.white, 12, 8)
+bossStrikeQuickBtn.MouseButton1Click:Connect(triggerBossStrike)
 
 -- ── Top-Right Action Capsule ─────────────────────────────────────────────────
 
@@ -1189,13 +1296,23 @@ end
 local function updateBossHud()
 	if hudHidden or not bossState.active then
 		bossHudBar.Visible = false
+		bossTelegraphBanner.Visible = false
+		skillBar.Visible = false
 		return
 	end
 	bossHudBar.Visible = true
+	skillBar.Visible = true
 	local frac = math.clamp(bossState.hp / math.max(1, bossState.maxHp), 0, 1)
 	bossHpFill.Size = UDim2.fromScale(frac, 1)
-	bossHpLbl.Text = (bossState.icon or "⚔") .. " " .. (bossState.name or "Boss")
+	local p2Tag = if bossState.phase2 then " [PHASE 2]" else ""
+	bossHpLbl.Text = (bossState.icon or "⚔") .. " " .. (bossState.name or "Boss") .. p2Tag
 		.. " · " .. formatNumber(bossState.hp) .. "/" .. formatNumber(bossState.maxHp)
+	if bossState.telegraph ~= "" then
+		bossTelegraphLbl.Text = bossState.telegraph
+		bossTelegraphBanner.Visible = true
+	else
+		bossTelegraphBanner.Visible = false
+	end
 end
 
 local function updateGuideBanner()
@@ -2862,6 +2979,8 @@ bind("BossUpdated", function(payload: any)
 	bossState.hp = if type(payload.hp) == "number" then payload.hp else 0
 	bossState.maxHp = if type(payload.maxHp) == "number" then payload.maxHp else 1
 	bossState.respawnIn = if type(payload.respawnIn) == "number" then payload.respawnIn else 0
+	bossState.phase2 = payload.phase2 == true
+	bossState.telegraph = if type(payload.telegraph) == "string" then payload.telegraph else ""
 	updateBossHud()
 	if currentModal == "boss" then buildBossModal() end
 end)
@@ -2891,6 +3010,8 @@ local function toggleHudVisibility()
 		sideMenu.Visible = false
 		guideBanner.Visible = false
 		bossHudBar.Visible = false
+		bossTelegraphBanner.Visible = false
+		skillBar.Visible = false
 	else
 		updateGuideBanner()
 		updateBossHud()
@@ -2909,8 +3030,13 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	if input.KeyCode == Enum.KeyCode.H then
 		toggleHudVisibility()
 	elseif input.KeyCode == Enum.KeyCode.F then
-		local r = ClientRemotes.Get("AttackBoss")
-		if r and r:IsA("RemoteEvent") then (r :: RemoteEvent):FireServer() end
+		triggerBossStrike()
+	elseif input.KeyCode == Enum.KeyCode.Q then
+		triggerCombatSkill("slash")
+	elseif input.KeyCode == Enum.KeyCode.R then
+		triggerCombatSkill("starfall")
+	elseif input.KeyCode == Enum.KeyCode.C then
+		triggerCombatSkill("dash")
 	end
 end)
 
@@ -3306,6 +3432,8 @@ local function fetchData()
 				bossState.hp = if type(pb.hp) == "number" then pb.hp else 0
 				bossState.maxHp = if type(pb.maxHp) == "number" then pb.maxHp else 1
 				bossState.respawnIn = if type(pb.respawnIn) == "number" then pb.respawnIn else 0
+				bossState.phase2 = pb.phase2 == true
+				bossState.telegraph = if type(pb.telegraph) == "string" then pb.telegraph else ""
 			end
 		end
 	end

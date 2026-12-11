@@ -68,6 +68,10 @@ local AssetIds = {
 	Conservatory = {
 		Model = "",
 	},
+	Houses = {
+		SkyVillaStarter = "",
+		SkyPalace = "",
+	},
 	Pets = {
 		fairy = "",
 		wolf = "",
@@ -78,11 +82,43 @@ local AssetIds = {
 		phoenix = "",
 		void_dragon = "",
 	},
+	Bosses = {
+		crystal_golem = "",
+		ignis_wyrm = "",
+		void_overlord = "",
+	},
 	Tools = {
 		WateringCan = "",
 		HarvestBasket = "",
 		CrystalPickaxe = "",
 		CelestialBlade = "",
+	},
+	Relics = {
+		GrowthElixir = "",
+		DragonbaneCharm = "",
+		CelestialCrown = "",
+	},
+	Crops = {
+		Sunberry = "",
+		Glowmelon = "",
+		Starberry = "",
+		Starfruit = "",
+		RainbowRose = "",
+		Crystalvine = "",
+		Galaxygrape = "",
+	},
+	Ores = {
+		SkyCopper = "",
+		Sunstone = "",
+		StarCrystal = "",
+		AzureMithril = "",
+		VoidObsidian = "",
+		Aetherium = "",
+	},
+	WorldProps = {
+		DeliveryCart = "",
+		WorldDoor = "",
+		BlacksmithForge = "",
 	},
 	Audio = {
 		plant = "",
@@ -11325,9 +11361,11 @@ local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local AssetIds = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("AssetIds"))
 local RemoteManager = require(script.Parent:WaitForChild("RemoteManager"))
 local DataManager = require(script.Parent:WaitForChild("DataManager"))
 local SculptUtil = require(script.Parent:WaitForChild("SculptUtil"))
+local AssetLoader = require(script.Parent:WaitForChild("AssetLoader"))
 
 local BossManager = {}
 
@@ -11348,7 +11386,7 @@ type ActiveBossState = {
 	id: string,
 	cfg: any,
 	model: Model,
-	root: Part,
+	root: BasePart,
 	baseHeight: number,
 	leftArmPieces: { ArticulatedPiece },
 	rightArmPieces: { ArticulatedPiece },
@@ -12029,23 +12067,84 @@ local function spawnBoss(bossId: string)
 	local topY = bc.Y + 3
 	local s = cfg.scale or 1
 	local baseHeight = topY + 8.6 * s
+	local model: Model
+	local root: BasePart
+	local lPivot = Vector3.zero
+	local rPivot = Vector3.zero
+	local lPieces: { ArticulatedPiece } = {}
+	local rPieces: { ArticulatedPiece } = {}
+	local wings: { WingJoint } = {}
+	local tailSegs: { any } = {}
+	local haloRings: { any } = {}
 
-	local model = Instance.new("Model")
-	model.Name = "SkyBoss"
-	model:SetAttribute("IsBoss", true)
-	model:SetAttribute("BossId", bossId)
+	local bossAssetId = if AssetIds.Bosses then AssetIds.Bosses[bossId] else nil
+	local customBoss = AssetLoader.TrySpawnModel("Boss_" .. bossId, bossAssetId)
+	local bbOffsetY = 10.5 * s
+	if customBoss then
+		model = customBoss
+		model.Name = "SkyBoss"
+		model:SetAttribute("IsBoss", true)
+		model:SetAttribute("BossId", bossId)
+		for _, desc in ipairs(model:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc.Anchored = true
+				desc.CanCollide = (desc.Name == "TorsoArmor" or desc.Name == "Torso" or desc.Name == "LowerVoidRobe")
+			end
+		end
+		local bboxCF, bboxSize = model:GetBoundingBox()
+		model.WorldPivot = CFrame.new(bboxCF.Position)
+		baseHeight = topY + bboxSize.Y * 0.5 + 1.0
+		bbOffsetY = bboxSize.Y * 0.55 + 1.5
+		local origin = CFrame.new(bc.X, baseHeight, bc.Z)
+		model:PivotTo(origin)
 
-	local origin = CFrame.new(bc.X, baseHeight, bc.Z)
-	local root, lPivot, rPivot, lPieces, rPieces, wings, tailSegs, haloRings
-	if bossId == "ignis_wyrm" then
-		root, lPivot, rPivot, lPieces, rPieces, wings, tailSegs, haloRings =
-			buildIgnisWyrmBoss(model, origin, s, cfg.bodyColor, cfg.coreColor)
-	elseif bossId == "void_overlord" then
-		root, lPivot, rPivot, lPieces, rPieces, wings, tailSegs, haloRings =
-			buildVoidOverlord(model, origin, s, cfg.bodyColor, cfg.coreColor)
+		local primary = model.PrimaryPart
+			or model:FindFirstChild("TorsoArmor", true)
+			or model:FindFirstChild("Torso", true)
+			or model:FindFirstChildWhichIsA("BasePart", true)
+		assert(primary and primary:IsA("BasePart"), "Custom boss model has no BasePart")
+		root = primary
+		model.PrimaryPart = root
+
+		local lgt = Instance.new("PointLight", root)
+		lgt.Color = cfg.coreColor
+		lgt.Brightness = 2.2
+		lgt.Range = 30
+		SculptUtil.addRimHighlight(model, cfg.coreColor, 0.25)
+
+		for _, ringSpec in ipairs({
+			{ name = "HaloOuter", spdX = 0.22, spdZ = 0.95 },
+			{ name = "HaloInner", spdX = -0.35, spdZ = -1.35 },
+		}) do
+			local ringPart = model:FindFirstChild(ringSpec.name, true)
+			if ringPart and ringPart:IsA("BasePart") then
+				local relPos = origin:PointToObjectSpace(ringPart.Position)
+				local relRot = origin.Rotation:Inverse() * ringPart.CFrame.Rotation
+				table.insert(haloRings, {
+					pieces = { { part = ringPart, relCF = relRot } },
+					relOffset = relPos,
+					speedX = ringSpec.spdX,
+					speedZ = ringSpec.spdZ,
+				})
+			end
+		end
 	else
-		root, lPivot, rPivot, lPieces, rPieces, wings, tailSegs, haloRings =
-			buildCrystalGolem(model, origin, s, cfg.bodyColor, cfg.coreColor)
+		model = Instance.new("Model")
+		model.Name = "SkyBoss"
+		model:SetAttribute("IsBoss", true)
+		model:SetAttribute("BossId", bossId)
+
+		local origin = CFrame.new(bc.X, baseHeight, bc.Z)
+		if bossId == "ignis_wyrm" then
+			root, lPivot, rPivot, lPieces, rPieces, wings, tailSegs, haloRings =
+				buildIgnisWyrmBoss(model, origin, s, cfg.bodyColor, cfg.coreColor)
+		elseif bossId == "void_overlord" then
+			root, lPivot, rPivot, lPieces, rPieces, wings, tailSegs, haloRings =
+				buildVoidOverlord(model, origin, s, cfg.bodyColor, cfg.coreColor)
+		else
+			root, lPivot, rPivot, lPieces, rPieces, wings, tailSegs, haloRings =
+				buildCrystalGolem(model, origin, s, cfg.bodyColor, cfg.coreColor)
+		end
 	end
 
 	-- Overhead Boss HP Bar
@@ -12053,7 +12152,7 @@ local function spawnBoss(bossId: string)
 	bb.Name = "BossHPBar"
 	bb.MaxDistance = 120
 	bb.Size = UDim2.fromOffset(290, 52)
-	bb.StudsOffsetWorldSpace = Vector3.new(0, 10.5 * s, 0)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, bbOffsetY, 0)
 	bb.Parent = root
 
 	local bg = Instance.new("Frame", bb)

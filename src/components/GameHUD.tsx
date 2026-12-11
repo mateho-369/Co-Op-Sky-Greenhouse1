@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  BLADE_TIERS,
+  BOSS_ARENA_CENTER,
+  BOSS_ORDER,
+  BOSSES,
   CART_CAPACITY,
+  COMBAT_SKILLS,
   CONSUMABLES,
   CROPS,
   EXTRA_PLOT_COSTS,
@@ -12,9 +17,10 @@ import {
   TOOLS,
   TREAT_PRODUCTS,
   WEATHER_SHOP,
+  type CombatSkillKey,
   type TreatProductKey,
 } from '../game/config';
-import { getCrateCount, getPayoutMultiplier, isTreatCrate, type GameState } from '../game/engine';
+import { getBladeDamage, getCrateCount, getPayoutMultiplier, isTreatCrate, type GameState } from '../game/engine';
 import type { InteractTarget } from '../game/world3d';
 
 export type ModalKind =
@@ -23,7 +29,8 @@ export type ModalKind =
   | 'upgrades'
   | 'juicer'
   | 'worldStore'
-  | 'trade';
+  | 'trade'
+  | 'bossArena';
 
 export type WorldStoreTab = 'weather' | 'consumables' | 'pets' | 'land';
 
@@ -35,6 +42,7 @@ interface GameHUDProps {
   worldTab: WorldStoreTab;
   nearbyTarget: InteractTarget | null;
   toastVisible: boolean;
+  playerPos?: [number, number];
   onOpenModal: (modal: ModalKind, tab?: WorldStoreTab) => void;
   onChangeWorldTab: (tab: WorldStoreTab) => void;
   onToggleMute: () => void;
@@ -46,6 +54,7 @@ interface GameHUDProps {
   onCycleSeed: () => void;
   onBuySeed: (cropName: string) => void;
   onUpgradeTool: (kind: 'wateringCan' | 'harvestBasket') => void;
+  onUpgradeBlade: () => void;
   onBuyExtraPlot: () => void;
   onRebirth: () => void;
   onBuyWeather: (key: string) => void;
@@ -60,6 +69,10 @@ interface GameHUDProps {
   onSetTradeOffer: (amount: number) => void;
   onConfirmTrade: () => void;
   onCancelTrade: () => void;
+  onAttackBasic: () => void;
+  onUseSkill: (skillKey: CombatSkillKey) => void;
+  onSummonBoss: (bossId: string) => void;
+  onWarpBossArena: () => void;
 }
 
 const TIER_BADGE: Record<string, { bg: string; fg: string }> = {
@@ -97,6 +110,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   worldTab,
   nearbyTarget,
   toastVisible,
+  playerPos,
   onOpenModal,
   onChangeWorldTab,
   onToggleMute,
@@ -108,6 +122,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onCycleSeed,
   onBuySeed,
   onUpgradeTool,
+  onUpgradeBlade,
   onBuyExtraPlot,
   onRebirth,
   onBuyWeather,
@@ -122,6 +137,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onSetTradeOffer,
   onConfirmTrade,
   onCancelTrade,
+  onAttackBasic,
+  onUseSkill,
+  onSummonBoss,
+  onWarpBossArena,
 }) => {
   const [tradeInput, setTradeInput] = useState<string>('50');
   const [hudHidden, setHudHidden] = useState(false);
@@ -157,6 +176,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     [state.seedInventory],
   );
 
+  const distToCitadel = playerPos
+    ? Math.hypot(playerPos[0] - BOSS_ARENA_CENTER[0], playerPos[1] - BOSS_ARENA_CENTER[2])
+    : 999;
+  const inBossZone =
+    distToCitadel <= 26 ||
+    nearbyTarget?.kind === 'boss' ||
+    nearbyTarget?.kind === 'bossAltar' ||
+    (state.boss.active && state.boss.hp < state.boss.maxHp);
+  const currentBossCfg = BOSSES[state.boss.id] ?? BOSSES.crystal_golem;
+  const shieldLeft = Math.max(0, state.shieldUntil - state.elapsed);
+  const currentBladeTier = BLADE_TIERS[Math.max(0, Math.min(BLADE_TIERS.length - 1, state.bladeLevel - 1))];
+  const nextBladeTier = BLADE_TIERS[state.bladeLevel];
+
   const nearbyLabel = useMemo(() => {
     if (!nearbyTarget) return null;
     switch (nearbyTarget.kind) {
@@ -191,8 +223,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         return '[E] Open World Store';
       case 'trade':
         return '[E] Trade with Maya';
+      case 'boss':
+        return state.boss.active
+          ? `[E / F] Strike ${currentBossCfg.name}`
+          : '[E] Open Boss Citadel Altar';
+      case 'bossAltar':
+        return '[E] Open Boss Citadel Altar';
     }
-  }, [nearbyTarget, state.plots, state.cartDelivering, state.cartItems.length, selectedSeedCount, state.selectedSeed, rawCrateCount]);
+  }, [nearbyTarget, state.plots, state.cartDelivering, state.cartItems.length, state.boss.active, currentBossCfg.name, selectedSeedCount, state.selectedSeed, rawCrateCount]);
 
   if (hudHidden && phase === 'playing' && !activeModal) {
     return (
@@ -256,9 +294,30 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               #{state.rebirths} (×{(1 + state.rebirths * REBIRTH_MULTIPLIER_PER_LEVEL).toFixed(2)})
             </div>
           </div>
+          <div className="h-7 w-px bg-[#18241d]/10" />
+          <div className="min-w-[84px]">
+            <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-widest text-[#9e3333]">
+              <span>HP</span>
+              {shieldLeft > 0 && <span className="text-[#0e7490]">AEGIS</span>}
+            </div>
+            <div className="mt-0.5 flex items-center gap-1.5">
+              <div className="h-2 w-16 overflow-hidden rounded-full bg-[#18241d]/12">
+                <div
+                  className="h-full transition-all"
+                  style={{
+                    width: `${Math.max(0, Math.min(100, (state.playerHp / state.playerMaxHp) * 100))}%`,
+                    backgroundColor: shieldLeft > 0 ? '#14b8a6' : '#dc2626',
+                  }}
+                />
+              </div>
+              <span className="font-mono-num text-xs font-bold text-[#18241d]" data-testid="hud-hp">
+                {Math.ceil(state.playerHp)}
+              </span>
+            </div>
+          </div>
         </div>
 
-        {/* Center Status / Weather / Event Toast */}
+        {/* Center Status / Weather / Boss Raid Bar / Event Toast */}
         <div className="flex flex-col items-center gap-2">
           <div
             className="pointer-events-auto flex items-center gap-2.5 rounded-xl px-4 py-2"
@@ -281,6 +340,57 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </span>
             )}
           </div>
+
+          {inBossZone && (
+            <div
+              className="pointer-events-auto w-72 sm:w-88 rounded-xl px-4 py-2.5"
+              style={{
+                backgroundColor: state.boss.phase2 ? 'rgba(54, 18, 28, 0.94)' : 'rgba(20, 26, 36, 0.92)',
+                border: `1px solid ${state.boss.phase2 ? 'rgba(255, 118, 87, 0.65)' : 'rgba(86, 228, 255, 0.35)'}`,
+                boxShadow: '0 10px 26px rgba(8, 12, 20, 0.35)',
+              }}
+              data-testid="boss-hud-bar"
+            >
+              {state.boss.active ? (
+                <>
+                  <div className="flex items-center justify-between gap-2 text-xs font-bold text-white">
+                    <span className="truncate">
+                      {currentBossCfg.name}
+                      {state.boss.phase2 ? ' · PHASE 2 ENRAGE' : ''}
+                    </span>
+                    <span className="font-mono-num text-[#7cecff]">
+                      {Math.ceil(state.boss.hp)} / {state.boss.maxHp}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-white/15">
+                    <div
+                      className="h-full transition-all"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, (state.boss.hp / state.boss.maxHp) * 100))}%`,
+                        backgroundColor: state.boss.phase2 ? '#f97316' : currentBossCfg.coreColor,
+                      }}
+                    />
+                  </div>
+                  {state.boss.telegraph && (
+                    <div className="mt-1.5 rounded-lg bg-[#f97316]/25 px-2.5 py-1 text-center text-[11px] font-bold tracking-wide text-[#ffd2a6]">
+                      {state.boss.telegraph.label}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="flex items-center justify-between text-xs font-semibold text-white/90">
+                  <span>Citadel Clear · Next Boss in {Math.max(1, Math.ceil(state.boss.respawnIn))}s</span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenModal('bossArena')}
+                    className="cursor-pointer rounded-md bg-[#38bdf8] px-2.5 py-0.5 text-[11px] font-bold text-[#0c1926]"
+                  >
+                    Summon
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {toastVisible && state.lastEvent && (
             <div
@@ -524,6 +634,37 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   </div>
                 );
               })}
+
+              {(() => {
+                const canAfford = nextBladeTier ? state.coins >= nextBladeTier.cost : false;
+                return (
+                  <div className="flex items-center justify-between gap-4 rounded-xl border border-[#0284c7]/25 bg-[#f0f9ff] p-4">
+                    <div>
+                      <div className="text-sm font-bold text-[#0c4a6e]">
+                        Celestial Sky Blade <span className="font-medium text-[#0369a1]">({currentBladeTier?.name})</span>
+                      </div>
+                      <div className="mt-0.5 text-xs text-[#0369a1]">
+                        Base Combat DMG: <span className="font-mono-num font-bold">{getBladeDamage(state.bladeLevel)}</span> · Powers Crescent Slash &amp; Starfall.
+                      </div>
+                    </div>
+                    {nextBladeTier ? (
+                      <button
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={onUpgradeBlade}
+                        className="cursor-pointer shrink-0 rounded-lg px-3.5 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+                        style={{ backgroundColor: canAfford ? '#0284c7' : '#96a19a' }}
+                      >
+                        Forge {nextBladeTier.name} ({nextBladeTier.cost}c)
+                      </button>
+                    ) : (
+                      <span className="rounded-lg bg-[#e0f2fe] px-3 py-1.5 text-xs font-semibold text-[#0369a1]">
+                        Omega Max
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
 
               {(() => {
                 const nextIdx = state.unlockedExtraPlots;
@@ -957,7 +1098,88 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* ── Bottom Conservatory Action Dock & Context Prompt ── */}
+      {phase === 'playing' && activeModal === 'bossArena' && (
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#0f1a14]/45 p-4">
+          <div className="flex max-h-[84vh] w-full max-w-2xl flex-col rounded-2xl" style={MODAL_STYLE}>
+            <div className="flex items-center justify-between border-b border-[#18241d]/12 px-6 py-4">
+              <div>
+                <h2 className="font-display text-xl font-bold text-[#18241d]">East Boss Citadel</h2>
+                <div className="mt-0.5 text-xs font-medium text-[#53635a]">
+                  Blade: <span className="font-semibold text-[#0c4a6e]">{currentBladeTier?.name} ({getBladeDamage(state.bladeLevel)} DMG)</span> · Bosses Defeated:{' '}
+                  <span className="font-mono-num font-bold text-[#18241d]" data-testid="hud-boss-kills">{state.bossKills}</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onWarpBossArena}
+                  className="cursor-pointer rounded-lg bg-[#1e293b] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0f172a]"
+                >
+                  Warp Arena
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenModal(null)}
+                  className="cursor-pointer rounded-lg border border-[#18241d]/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#18241d] hover:bg-[#f1ede4]"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-3 overflow-y-auto p-6">
+              <div className="rounded-xl border border-[#0284c7]/25 bg-[#f0f9ff] px-4 py-3 text-xs text-[#0c4a6e]">
+                <strong>Combat Controls:</strong> <code>[F]</code> Strike · <code>[Q]</code> Crescent Slash · <code>[R]</code> Celestial Starfall · <code>[C]</code> Aegis Dash (blocks Boss AoE) · <code>[Space]</code> Jump over Aether Nova.
+              </div>
+
+              {BOSS_ORDER.map((bossId) => {
+                const cfg = BOSSES[bossId];
+                const isFighting = state.boss.active && state.boss.id === bossId;
+                return (
+                  <div
+                    key={bossId}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#18241d]/12 bg-white p-4"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span
+                        className="inline-block h-7 w-7 rounded-lg border border-black/15"
+                        style={{ backgroundColor: cfg.bodyColor, boxShadow: `inset 0 0 0 3px ${cfg.coreColor}` }}
+                      />
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-[#18241d]">{cfg.name}</span>
+                          <span className="rounded bg-[#eef2ff] px-1.5 py-0.5 text-[10px] font-bold text-[#3730a3]">
+                            {cfg.rarity}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 font-mono-num text-xs text-[#53635a]">
+                          HP {cfg.maxHp.toLocaleString()} · ATK {cfg.attackDamage} · Reward +{cfg.coinReward}c / +{cfg.gemReward} Gems
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={state.boss.active}
+                      onClick={() => {
+                        onSummonBoss(bossId);
+                        onWarpBossArena();
+                      }}
+                      className="cursor-pointer shrink-0 rounded-lg px-4 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-55"
+                      style={{
+                        backgroundColor: isFighting ? '#d97706' : state.boss.active ? '#96a19a' : '#b91c1c',
+                      }}
+                    >
+                      {isFighting ? 'Fighting Now' : state.boss.active ? 'Boss Active' : 'Summon & Fight'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Bottom Conservatory Action Dock & Combat Skill Bar ── */}
       <div className="flex flex-col items-center gap-2">
         {phase === 'playing' && nearbyTarget && nearbyLabel && !activeModal && (
           <button
@@ -967,6 +1189,51 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           >
             {nearbyLabel}
           </button>
+        )}
+
+        {phase === 'playing' && inBossZone && !activeModal && (
+          <div
+            className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-2xl px-3 py-2"
+            style={{
+              backgroundColor: 'rgba(17, 24, 39, 0.9)',
+              border: '1px solid rgba(56, 189, 248, 0.35)',
+              boxShadow: '0 10px 24px rgba(8, 12, 22, 0.3)',
+            }}
+            data-testid="combat-skill-bar"
+          >
+            <button
+              type="button"
+              onClick={onAttackBasic}
+              className="cursor-pointer flex items-center gap-1.5 rounded-lg bg-[#0284c7] px-3 py-1.5 text-xs font-bold text-white transition-transform hover:scale-[1.03]"
+            >
+              <span className="rounded bg-black/25 px-1.5 py-0.5 font-mono-num text-[10px]">F</span>
+              <span>Strike</span>
+            </button>
+            {(['slash', 'starfall', 'dash'] as CombatSkillKey[]).map((sk) => {
+              const cfg = COMBAT_SKILLS[sk];
+              const cdLeft = Math.max(0, (state.skillCooldowns[sk] ?? 0) - state.elapsed);
+              const ready = cdLeft <= 0;
+              return (
+                <button
+                  key={sk}
+                  type="button"
+                  disabled={!ready}
+                  onClick={() => onUseSkill(sk)}
+                  className="cursor-pointer flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white transition-transform hover:scale-[1.03] disabled:cursor-not-allowed disabled:opacity-60"
+                  style={{
+                    backgroundColor: ready ? cfg.color : '#334155',
+                    color: ready && sk === 'starfall' ? '#1e293b' : '#ffffff',
+                  }}
+                  title={cfg.description}
+                >
+                  <span className="rounded bg-black/25 px-1.5 py-0.5 font-mono-num text-[10px] text-white">
+                    {cfg.hotkey}
+                  </span>
+                  <span>{ready ? cfg.name.split(' ').slice(-1)[0] : `${cdLeft.toFixed(1)}s`}</span>
+                </button>
+              );
+            })}
+          </div>
         )}
 
         <div
@@ -1024,6 +1291,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
           <div className="mx-1 h-5 w-px bg-[#18241d]/12" />
 
+          <button
+            type="button"
+            onClick={() => onOpenModal(activeModal === 'bossArena' ? null : 'bossArena')}
+            className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+            style={{
+              backgroundColor: activeModal === 'bossArena' ? '#991b1b' : '#fef2f2',
+              color: activeModal === 'bossArena' ? '#ffffff' : '#991b1b',
+              border: '1px solid rgba(153,27,27,0.28)',
+            }}
+          >
+            Boss Citadel
+          </button>
           <button
             type="button"
             onClick={() => onOpenModal(activeModal === 'juicer' ? null : 'juicer')}

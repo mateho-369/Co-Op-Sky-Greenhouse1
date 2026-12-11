@@ -13,9 +13,11 @@ local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local AssetIds = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("AssetIds"))
 local RemoteManager = require(script.Parent:WaitForChild("RemoteManager"))
 local DataManager = require(script.Parent:WaitForChild("DataManager"))
 local SculptUtil = require(script.Parent:WaitForChild("SculptUtil"))
+local AssetLoader = require(script.Parent:WaitForChild("AssetLoader"))
 
 local BossManager = {}
 
@@ -36,12 +38,20 @@ type ActiveBossState = {
 	id: string,
 	cfg: any,
 	model: Model,
-	root: Part,
+	root: BasePart,
 	baseHeight: number,
+	posX: number,
+	posZ: number,
+	velX: number,
+	velZ: number,
 	leftArmPieces: { ArticulatedPiece },
 	rightArmPieces: { ArticulatedPiece },
 	leftArmPivot: Vector3,
 	rightArmPivot: Vector3,
+	leftLegPieces: { ArticulatedPiece },
+	rightLegPieces: { ArticulatedPiece },
+	leftLegPivot: Vector3,
+	rightLegPivot: Vector3,
 	wings: { WingJoint },
 	tailSegs: { { distZ: number, heightY: number, pieces: { ArticulatedPiece } } },
 	haloRings: { { pieces: { ArticulatedPiece }, relOffset: Vector3, speedX: number, speedZ: number } },
@@ -50,7 +60,13 @@ type ActiveBossState = {
 	hp: number,
 	maxHp: number,
 	phase: number,
+	phase2: boolean,
 	attackTimer: number,
+	attackCycle: number,
+	slamWindup: number,
+	slamFollowThrough: number,
+	stunnedUntil: number,
+	telegraphText: string,
 	petDpsTimer: number,
 	contributors: { [Player]: number },
 }
@@ -58,6 +74,7 @@ type ActiveBossState = {
 local arenaFolder: Folder?
 local activeBoss: ActiveBossState? = nil
 local swingCooldown: { [Player]: number } = {}
+local skillCooldowns: { [Player]: { [string]: number } } = {}
 local respawnTimer = 4
 local lastAutoIndex = 1
 local initialized = false
@@ -86,6 +103,8 @@ local function pushBossState(targetPlayer: Player?)
 			rarity = activeBoss.cfg.rarity,
 			hp = activeBoss.hp,
 			maxHp = activeBoss.maxHp,
+			phase2 = activeBoss.phase2,
+			telegraph = activeBoss.telegraphText,
 		}
 	else
 		payload = {
@@ -717,23 +736,128 @@ local function spawnBoss(bossId: string)
 	local topY = bc.Y + 3
 	local s = cfg.scale or 1
 	local baseHeight = topY + 8.6 * s
+	local model: Model
+	local root: BasePart
+	local lPivot = Vector3.zero
+	local rPivot = Vector3.zero
+	local lPieces: { ArticulatedPiece } = {}
+	local rPieces: { ArticulatedPiece } = {}
+	local wings: { WingJoint } = {}
+	local tailSegs: { any } = {}
+	local haloRings: { any } = {}
 
-	local model = Instance.new("Model")
-	model.Name = "SkyBoss"
-	model:SetAttribute("IsBoss", true)
-	model:SetAttribute("BossId", bossId)
+	local lLegPivot = Vector3.zero
+	local rLegPivot = Vector3.zero
+	local lLegPieces: { ArticulatedPiece } = {}
+	local rLegPieces: { ArticulatedPiece } = {}
 
-	local origin = CFrame.new(bc.X, baseHeight, bc.Z)
-	local root, lPivot, rPivot, lPieces, rPieces, wings, tailSegs, haloRings
-	if bossId == "ignis_wyrm" then
-		root, lPivot, rPivot, lPieces, rPieces, wings, tailSegs, haloRings =
-			buildIgnisWyrmBoss(model, origin, s, cfg.bodyColor, cfg.coreColor)
-	elseif bossId == "void_overlord" then
-		root, lPivot, rPivot, lPieces, rPieces, wings, tailSegs, haloRings =
-			buildVoidOverlord(model, origin, s, cfg.bodyColor, cfg.coreColor)
+	local bossAssetId = if AssetIds.Bosses then AssetIds.Bosses[bossId] else nil
+	local customBoss = AssetLoader.TrySpawnModel("Boss_" .. bossId, bossAssetId)
+	local bbOffsetY = 10.5 * s
+	if customBoss then
+		model = customBoss
+		model.Name = "SkyBoss"
+		model:SetAttribute("IsBoss", true)
+		model:SetAttribute("BossId", bossId)
+		for _, desc in ipairs(model:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc.Anchored = true
+				desc.CanCollide = (desc.Name == "TorsoArmor" or desc.Name == "Torso" or desc.Name == "LowerVoidRobe")
+			end
+		end
+		local bboxCF, bboxSize = model:GetBoundingBox()
+		model.WorldPivot = CFrame.new(bboxCF.Position)
+		baseHeight = topY + bboxSize.Y * 0.5
+		bbOffsetY = bboxSize.Y * 0.55 + 1.5
+		local origin = CFrame.new(bc.X, baseHeight, bc.Z)
+		model:PivotTo(origin)
+
+		local primary = model.PrimaryPart
+			or model:FindFirstChild("TorsoArmor", true)
+			or model:FindFirstChild("Torso", true)
+			or model:FindFirstChildWhichIsA("BasePart", true)
+		assert(primary and primary:IsA("BasePart"), "Custom boss model has no BasePart")
+		root = primary
+		model.PrimaryPart = root
+
+		-- Auto-rig articulated arms, hammer, and legs from named GLB sub-parts
+		local function bindLimbGroup(names: { string }, anchorName: string, defaultPivot: Vector3): (Vector3, { ArticulatedPiece })
+			local pieces: { ArticulatedPiece } = {}
+			local anchorPart = model:FindFirstChild(anchorName, true)
+			local pivotLocal = defaultPivot
+			if anchorPart and anchorPart:IsA("BasePart") then
+				pivotLocal = origin:PointToObjectSpace(anchorPart.Position + Vector3.new(0, anchorPart.Size.Y * 0.35, 0))
+			end
+			local jointCF = origin * CFrame.new(pivotLocal)
+			for _, partName in ipairs(names) do
+				local p = model:FindFirstChild(partName, true)
+				if p and p:IsA("BasePart") then
+					table.insert(pieces, { part = p, relCF = jointCF:ToObjectSpace(p.CFrame) })
+				end
+			end
+			return pivotLocal, pieces
+		end
+
+		lPivot, lPieces = bindLimbGroup(
+			{ "Pauldron_L", "CrystalCluster_L", "UpperArm_L", "Forearm_L", "Fist_L" },
+			"UpperArm_L",
+			Vector3.new(-3.2 * s, 2.2 * s, 0)
+		)
+		rPivot, rPieces = bindLimbGroup(
+			{ "Pauldron_R", "CrystalCluster_R", "UpperArm_R", "Forearm_R", "Fist_R", "HammerHandle", "HammerHead" },
+			"UpperArm_R",
+			Vector3.new(3.2 * s, 2.2 * s, 0)
+		)
+		lLegPivot, lLegPieces = bindLimbGroup(
+			{ "Thigh_L", "Knee_L", "Shin_L", "Foot_L" },
+			"Thigh_L",
+			Vector3.new(-1.3 * s, -1.6 * s, 0)
+		)
+		rLegPivot, rLegPieces = bindLimbGroup(
+			{ "Thigh_R", "Knee_R", "Shin_R", "Foot_R" },
+			"Thigh_R",
+			Vector3.new(1.3 * s, -1.6 * s, 0)
+		)
+
+		local lgt = Instance.new("PointLight", root)
+		lgt.Color = cfg.coreColor
+		lgt.Brightness = 2.2
+		lgt.Range = 30
+		SculptUtil.addRimHighlight(model, cfg.coreColor, 0.25)
+
+		for _, ringSpec in ipairs({
+			{ name = "HaloOuter", spdX = 0.22, spdZ = 0.95 },
+			{ name = "HaloInner", spdX = -0.35, spdZ = -1.35 },
+		}) do
+			local ringPart = model:FindFirstChild(ringSpec.name, true)
+			if ringPart and ringPart:IsA("BasePart") then
+				local relPos = origin:PointToObjectSpace(ringPart.Position)
+				local relRot = origin.Rotation:Inverse() * ringPart.CFrame.Rotation
+				table.insert(haloRings, {
+					pieces = { { part = ringPart, relCF = relRot } },
+					relOffset = relPos,
+					speedX = ringSpec.spdX,
+					speedZ = ringSpec.spdZ,
+				})
+			end
+		end
 	else
-		root, lPivot, rPivot, lPieces, rPieces, wings, tailSegs, haloRings =
-			buildCrystalGolem(model, origin, s, cfg.bodyColor, cfg.coreColor)
+		model = Instance.new("Model")
+		model.Name = "SkyBoss"
+		model:SetAttribute("IsBoss", true)
+		model:SetAttribute("BossId", bossId)
+
+		local origin = CFrame.new(bc.X, baseHeight, bc.Z)
+		if bossId == "ignis_wyrm" then
+			root, lPivot, rPivot, lPieces, rPieces, wings, tailSegs, haloRings =
+				buildIgnisWyrmBoss(model, origin, s, cfg.bodyColor, cfg.coreColor)
+		elseif bossId == "void_overlord" then
+			root, lPivot, rPivot, lPieces, rPieces, wings, tailSegs, haloRings =
+				buildVoidOverlord(model, origin, s, cfg.bodyColor, cfg.coreColor)
+		else
+			root, lPivot, rPivot, lPieces, rPieces, wings, tailSegs, haloRings =
+				buildCrystalGolem(model, origin, s, cfg.bodyColor, cfg.coreColor)
+		end
 	end
 
 	-- Overhead Boss HP Bar
@@ -741,7 +865,7 @@ local function spawnBoss(bossId: string)
 	bb.Name = "BossHPBar"
 	bb.MaxDistance = 120
 	bb.Size = UDim2.fromOffset(290, 52)
-	bb.StudsOffsetWorldSpace = Vector3.new(0, 10.5 * s, 0)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, bbOffsetY, 0)
 	bb.Parent = root
 
 	local bg = Instance.new("Frame", bb)
@@ -768,8 +892,8 @@ local function spawnBoss(bossId: string)
 
 	local attackPrompt = Instance.new("ProximityPrompt")
 	attackPrompt.ActionText = "Strike " .. cfg.name
-	attackPrompt.ObjectText = "Click Boss or Press [E]/[F]"
-	attackPrompt.MaxActivationDistance = 26
+	attackPrompt.ObjectText = "Click Boss or Press [F] / [Q] / [R]"
+	attackPrompt.MaxActivationDistance = 28
 	attackPrompt.HoldDuration = 0
 	attackPrompt.Parent = root
 	attackPrompt.Triggered:Connect(function(player: Player)
@@ -784,10 +908,18 @@ local function spawnBoss(bossId: string)
 		model = model,
 		root = root,
 		baseHeight = baseHeight,
+		posX = bc.X,
+		posZ = bc.Z,
+		velX = 0,
+		velZ = 0,
 		leftArmPieces = lPieces,
 		rightArmPieces = rPieces,
 		leftArmPivot = lPivot,
 		rightArmPivot = rPivot,
+		leftLegPieces = lLegPieces,
+		rightLegPieces = rLegPieces,
+		leftLegPivot = lLegPivot,
+		rightLegPivot = rLegPivot,
 		wings = wings,
 		tailSegs = tailSegs,
 		haloRings = haloRings,
@@ -796,7 +928,13 @@ local function spawnBoss(bossId: string)
 		hp = cfg.maxHp,
 		maxHp = cfg.maxHp,
 		phase = 0,
-		attackTimer = 0,
+		phase2 = false,
+		attackTimer = 1.8,
+		attackCycle = 0,
+		slamWindup = 0,
+		slamFollowThrough = 0,
+		stunnedUntil = 0,
+		telegraphText = "",
 		petDpsTimer = 0,
 		contributors = {},
 	}
@@ -849,10 +987,18 @@ local function defeatBoss()
 	pushBossState()
 end
 
-local function damageBoss(attacker: Player?, dmg: number, showVfx: boolean)
+local function damageBoss(attacker: Player?, dmg: number, showVfx: boolean, staggerSec: number?)
 	local b = activeBoss
 	if not b or dmg <= 0 then return end
 	b.hp = math.max(0, b.hp - dmg)
+	if staggerSec and staggerSec > 0 then
+		b.stunnedUntil = math.max(b.stunnedUntil, os.clock() + staggerSec)
+	end
+	if not b.phase2 and b.hp > 0 and b.hp <= b.maxHp * 0.5 then
+		b.phase2 = true
+		spawnShockwaveRing(Vector3.new(b.posX, GameConfig.World.bossArenaCenter.Y + 3.4, b.posZ), b.cfg.coreColor, 4, 32, 0.65)
+		notify(nil, "🔥 " .. b.cfg.name .. " entered PHASE 2 ENRAGE! Faster attacks & chase!", "Warning")
+	end
 	if attacker then
 		b.contributors[attacker] = (b.contributors[attacker] or 0) + dmg
 	end
@@ -864,6 +1010,32 @@ local function damageBoss(attacker: Player?, dmg: number, showVfx: boolean)
 	else
 		updateBossBar()
 		pushBossState()
+	end
+end
+
+local function applyBossAoEDamage(hitCenter: Vector3, radius: number, damage: number, jumpDodgeY: number?)
+	local now = os.clock()
+	for _, plr in ipairs(Players:GetPlayers()) do
+		local c = plr.Character
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		local r = c and c:FindFirstChild("HumanoidRootPart")
+		if h and r and r:IsA("BasePart") then
+			local offset = Vector3.new(r.Position.X - hitCenter.X, 0, r.Position.Z - hitCenter.Z)
+			if offset.Magnitude <= radius then
+				if jumpDodgeY and r.Position.Y >= jumpDodgeY then
+					continue
+				end
+				local shieldedUntil = plr:GetAttribute("ShieldedUntil")
+				if type(shieldedUntil) == "number" and shieldedUntil > now then
+					spawnBossVfx(r.Position, Color3.fromRGB(120, 240, 255), 5)
+					notify(plr, "🛡 Aegis Barrier blocked the Boss shockwave!", "Info")
+				else
+					h:TakeDamage(damage)
+					local pushDir = if offset.Magnitude > 0.1 then offset.Unit else Vector3.new(0, 0, 1)
+					r.AssemblyLinearVelocity = pushDir * 36 + Vector3.new(0, 18, 0)
+				end
+			end
+		end
 	end
 end
 
@@ -880,7 +1052,7 @@ function BossManager.AttackBoss(player: Player)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") then return end
-	if (root.Position - b.root.Position).Magnitude > 36 then
+	if (root.Position - b.root.Position).Magnitude > 38 then
 		notify(player, "Move inside the East Boss Citadel to strike!", "Warning")
 		return
 	end
@@ -890,7 +1062,95 @@ function BossManager.AttackBoss(player: Player)
 	local bonuses = DataManager.GetPlayerPowerBonuses(player)
 	local isCrit = math.random() < (0.18 + bonuses.luckBonus * 0.4)
 	local dmg = math.max(1, math.floor(GameConfig.GetBladeDamage(data.bladeLevel) * bonuses.bossMult * (if isCrit then 1.75 else 1)))
-	damageBoss(player, dmg, true)
+	damageBoss(player, dmg, true, 0)
+end
+
+local function spawnStarfallMeteors(targetPos: Vector3, color: Color3)
+	for i = 1, 3 do
+		local meteor = Instance.new("Part")
+		meteor.Name = "StarfallMeteor"
+		meteor.Shape = Enum.PartType.Ball
+		meteor.Size = Vector3.new(2.2, 2.2, 2.2)
+		meteor.Material = Enum.Material.Neon
+		meteor.Color = color
+		meteor.Anchored = true
+		meteor.CanCollide = false
+		meteor.CanQuery = false
+		meteor.CastShadow = false
+		local offset = Vector3.new((i - 2) * 3.2, 0, ((i % 2) * 2 - 1) * 2.4)
+		meteor.Position = targetPos + offset + Vector3.new(0, 26, 0)
+		meteor.Parent = Workspace
+		TweenService:Create(
+			meteor,
+			TweenInfo.new(0.32 + i * 0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+			{ Position = targetPos + offset, Size = Vector3.new(3.4, 3.4, 3.4) }
+		):Play()
+		Debris:AddItem(meteor, 0.55)
+	end
+end
+
+local function onUseCombatSkill(player: Player, skillKey: any)
+	if type(skillKey) ~= "string" then return end
+	local skillCfg = GameConfig.CombatSkills and GameConfig.CombatSkills[skillKey]
+	if not skillCfg then return end
+
+	local now = Workspace:GetServerTimeNow()
+	skillCooldowns[player] = skillCooldowns[player] or {}
+	if (skillCooldowns[player][skillKey] or 0) > now then
+		return
+	end
+
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not hum then return end
+
+	if skillKey == "dash" then
+		skillCooldowns[player][skillKey] = now + skillCfg.cooldown
+		player:SetAttribute("ShieldedUntil", os.clock() + (skillCfg.shieldDuration or 1.8))
+		spawnShockwaveRing(root.Position - Vector3.new(0, 2, 0), Color3.fromRGB(110, 240, 255), 1.5, 9, 0.35)
+		local origSpeed = hum.WalkSpeed
+		hum.WalkSpeed = origSpeed + (skillCfg.speedBoost or 14)
+		local look = root.CFrame.LookVector
+		root.AssemblyLinearVelocity = Vector3.new(look.X * 56, math.max(root.AssemblyLinearVelocity.Y, 6), look.Z * 56)
+		task.delay(0.45, function()
+			if hum and hum.Parent then
+				hum.WalkSpeed = math.max(16, hum.WalkSpeed - (skillCfg.speedBoost or 14))
+			end
+		end)
+		notify(player, "🛡 Aegis Sky Dash! Immune to Boss AoE for 1.8s", "Info")
+		return
+	end
+
+	local b = activeBoss
+	if not b then
+		notify(player, "No active Boss in the East Citadel!", "Info")
+		return
+	end
+	if (root.Position - b.root.Position).Magnitude > 44 then
+		notify(player, "Move closer to the Boss Citadel to land " .. skillCfg.name .. "!", "Warning")
+		return
+	end
+
+	skillCooldowns[player][skillKey] = now + skillCfg.cooldown
+	local data = DataManager.GetData(player)
+	if not data then return end
+	local bonuses = DataManager.GetPlayerPowerBonuses(player)
+	local baseDmg = GameConfig.GetBladeDamage(data.bladeLevel) * bonuses.bossMult
+	local dmg = math.max(1, math.floor(baseDmg * (skillCfg.damageMult or 2.5)))
+
+	if skillKey == "slash" then
+		spawnShockwaveRing(Vector3.new(b.posX, b.root.Position.Y, b.posZ), Color3.fromRGB(120, 240, 255), 3, 18, 0.35)
+		spawnBossVfx(b.root.Position, Color3.fromRGB(120, 240, 255), 10)
+	elseif skillKey == "starfall" then
+		spawnStarfallMeteors(b.root.Position, Color3.fromRGB(255, 212, 92))
+		task.delay(0.32, function()
+			if activeBoss then
+				spawnShockwaveRing(Vector3.new(activeBoss.posX, GameConfig.World.bossArenaCenter.Y + 3.4, activeBoss.posZ), Color3.fromRGB(255, 212, 92), 4, 24, 0.45)
+			end
+		end)
+	end
+	damageBoss(player, dmg, true, skillCfg.staggerSeconds)
 end
 
 local function onSpawnBoss(player: Player, requestedId: any)
@@ -915,14 +1175,15 @@ local function onHeartbeat(dt: number)
 	end
 
 	local b = activeBoss
-	b.phase += dt * 2.4
-	local s = b.cfg.scale or 1
+	local now = os.clock()
+	b.phase += dt * (if b.phase2 then 3.1 else 2.4)
 	local bc = GameConfig.World.bossArenaCenter
 	local topY = bc.Y + 3
 
-	-- Hover + turn toward nearest arena fighter
+	-- Find nearest arena fighter
 	local targetPos = Vector3.new(bc.X - 10, b.baseHeight, bc.Z)
-	local bestDist = 44
+	local bestDist = 46
+	local arenaPlayers: { Vector3 } = {}
 	for _, plr in ipairs(Players:GetPlayers()) do
 		local char = plr.Character
 		local pRoot = char and char:FindFirstChild("HumanoidRootPart")
@@ -931,27 +1192,91 @@ local function onHeartbeat(dt: number)
 			if d < bestDist then
 				bestDist = d
 				targetPos = pRoot.Position
+				table.insert(arenaPlayers, pRoot.Position)
 			end
 		end
 	end
 
-	local bobY = math.sin(b.phase) * (if b.id == "crystal_golem" then 0.25 else 1.15)
-	local centerPos = Vector3.new(bc.X, b.baseHeight + bobY, bc.Z)
+	-- Active chase movement inside East Boss Citadel (clamped to 20-stud arena radius)
+	local isStunned = now < b.stunnedUntil
+	local isWindingSlam = b.slamWindup > 0
+	local moveFactor = 0
+	if bestDist < 42 and not isStunned and not isWindingSlam then
+		local toX = targetPos.X - b.posX
+		local toZ = targetPos.Z - b.posZ
+		local flatDist = math.hypot(toX, toZ)
+		if flatDist > 7.5 then
+			local chaseSpeed = if b.phase2 then 10.5 else 7.2
+			local step = math.min(chaseSpeed * dt, flatDist - 7.0)
+			local nextX = b.posX + (toX / flatDist) * step
+			local nextZ = b.posZ + (toZ / flatDist) * step
+			local fromCenter = Vector3.new(nextX - bc.X, 0, nextZ - bc.Z)
+			if fromCenter.Magnitude > 19.5 then
+				local clamped = fromCenter.Unit * 19.5
+				nextX = bc.X + clamped.X
+				nextZ = bc.Z + clamped.Z
+			end
+			b.velX = (nextX - b.posX) / math.max(dt, 0.001)
+			b.velZ = (nextZ - b.posZ) / math.max(dt, 0.001)
+			b.posX = nextX
+			b.posZ = nextZ
+			moveFactor = 1
+		end
+	end
+
+	if b.slamWindup > 0 then
+		b.slamWindup = math.max(0, b.slamWindup - dt)
+		if b.slamWindup == 0 then
+			b.slamFollowThrough = 0.32
+		end
+	elseif b.slamFollowThrough > 0 then
+		b.slamFollowThrough = math.max(0, b.slamFollowThrough - dt)
+	end
+
+	local walkBob = if moveFactor > 0 then math.abs(math.sin(b.phase * 2.2)) * 0.45 else 0
+	local hoverBob = math.sin(b.phase) * (if b.id == "crystal_golem" then 0.22 else 1.1)
+	local centerPos = Vector3.new(b.posX, b.baseHeight + hoverBob + walkBob, b.posZ)
 	local lookFlat = Vector3.new(targetPos.X, centerPos.Y, targetPos.Z)
 	local pivotCF = if (lookFlat - centerPos).Magnitude > 0.5
 		then CFrame.lookAt(centerPos, lookFlat)
 		else CFrame.new(centerPos)
 	b.model:PivotTo(pivotCF)
 
-	-- Animate Articulated Arms / Gauntlets
-	local armSwing = math.sin(b.phase * 1.4) * 0.42
-	local leftShoulder = pivotCF * CFrame.new(b.leftArmPivot) * CFrame.Angles(armSwing, 0, -0.14)
-	local rightShoulder = pivotCF * CFrame.new(b.rightArmPivot) * CFrame.Angles(-armSwing, 0, 0.14)
+	-- Animate Articulated Arms / Hammer + Slam Windup / Follow-Through
+	local armSwing = math.sin(b.phase * (if moveFactor > 0 then 2.2 else 1.4)) * (if moveFactor > 0 then 0.58 else 0.38)
+	local leftPitch = armSwing
+	local rightPitch = -armSwing
+	if b.slamWindup > 0 then
+		local raise = math.clamp(1 - b.slamWindup, 0, 1) * math.rad(-115)
+		leftPitch = raise
+		rightPitch = raise
+	elseif b.slamFollowThrough > 0 then
+		local smash = math.rad(68) * (b.slamFollowThrough / 0.32)
+		leftPitch = smash
+		rightPitch = smash
+	elseif isStunned then
+		leftPitch = math.rad(25)
+		rightPitch = math.rad(25)
+	end
+
+	local leftShoulder = pivotCF * CFrame.new(b.leftArmPivot) * CFrame.Angles(leftPitch, 0, -0.14)
+	local rightShoulder = pivotCF * CFrame.new(b.rightArmPivot) * CFrame.Angles(rightPitch, 0, 0.14)
 	for _, piece in ipairs(b.leftArmPieces) do
 		piece.part.CFrame = leftShoulder * piece.relCF
 	end
 	for _, piece in ipairs(b.rightArmPieces) do
 		piece.part.CFrame = rightShoulder * piece.relCF
+	end
+
+	-- Animate Articulated Legs when striding
+	local legStride = if moveFactor > 0 then math.sin(b.phase * 2.2) * 0.48 else math.sin(b.phase) * 0.05
+	local leftHip = pivotCF * CFrame.new(b.leftLegPivot) * CFrame.Angles(-legStride, 0, 0)
+	local rightHip = pivotCF * CFrame.new(b.rightLegPivot) * CFrame.Angles(legStride, 0, 0)
+	for _, piece in ipairs(b.leftLegPieces) do
+		piece.part.CFrame = leftHip * piece.relCF
+	end
+	for _, piece in ipairs(b.rightLegPieces) do
+		piece.part.CFrame = rightHip * piece.relCF
 	end
 
 	-- Animate 2-Joint Boss Wings (Ignis Wyrm)
@@ -997,67 +1322,105 @@ local function onHeartbeat(dt: number)
 			local char = plr.Character
 			local pRoot = char and char:FindFirstChild("HumanoidRootPart")
 			if type(petDps) == "number" and petDps > 0 and pRoot and pRoot:IsA("BasePart") then
-				if (pRoot.Position - b.root.Position).Magnitude <= 46 then
+				if (pRoot.Position - b.root.Position).Magnitude <= 48 then
 					local petObj = Workspace:FindFirstChild("Pet_" .. plr.Name)
 					local petPos = if petObj and petObj:IsA("Model")
 						then petObj:GetPivot().Position
 						else pRoot.Position + Vector3.new(0, 8, 0)
 					firePetBolt(petPos, b.root.Position, b.cfg.coreColor)
-					damageBoss(plr, math.floor(petDps * 1.2), false)
+					damageBoss(plr, math.floor(petDps * 1.2), false, 0)
 					if not activeBoss then return end
 				end
 			end
 		end
 	end
 
-	-- Telegraph Floor AoE Attack every 5.5s when players are inside arena
+	-- Telegraph & Execute 3 Distinct Boss Attacks (faster in Phase 2)
+	local attackInterval = if b.phase2 then 3.9 else 5.2
 	b.attackTimer += dt
-	if b.attackTimer >= 5.5 then
+	if b.attackTimer >= attackInterval then
 		b.attackTimer = 0
-		if bestDist < 36 then
-			local strikeCenter = Vector3.new(bc.X, topY + 0.25, bc.Z)
-			local outerRing = makePart(Workspace, "BossTelegraphOuter", Vector3.new(0.22, 24, 24),
-				CFrame.new(strikeCenter) * CFrame.Angles(0, 0, math.rad(90)),
-				Color3.fromRGB(255, 68, 86), Enum.Material.Neon, false, Enum.PartType.Cylinder, 0.68)
-			outerRing.CanQuery = false
-			outerRing.CanTouch = false
-			outerRing.CastShadow = false
-			Debris:AddItem(outerRing, 1.2)
-
-			local chargeDisc = makePart(Workspace, "BossTelegraphCharge", Vector3.new(0.26, 2, 2),
-				CFrame.new(strikeCenter + Vector3.new(0, 0.04, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-				Color3.fromRGB(255, 118, 92), Enum.Material.Neon, false, Enum.PartType.Cylinder, 0.42)
-			chargeDisc.CanQuery = false
-			chargeDisc.CanTouch = false
-			chargeDisc.CastShadow = false
-			TweenService:Create(
-				chargeDisc,
-				TweenInfo.new(1.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-				{ Size = Vector3.new(0.26, 24, 24), Transparency = 0.22 }
-			):Play()
-			Debris:AddItem(chargeDisc, 1.2)
-
-			local capturedDmg = b.cfg.attackDamage
+		if bestDist < 38 then
+			b.attackCycle = (b.attackCycle % 3) + 1
+			local capturedDmg = math.floor(b.cfg.attackDamage * (if b.phase2 then 1.25 else 1.0))
 			local capturedCore = b.cfg.coreColor
-			task.delay(1.15, function()
-				if not activeBoss then return end
-				spawnShockwaveRing(strikeCenter, Color3.fromRGB(255, 86, 86), 6, 30, 0.45)
-				spawnBossVfx(strikeCenter + Vector3.new(0, 1.5, 0), capturedCore, 10)
-				for _, plr in ipairs(Players:GetPlayers()) do
-					local c = plr.Character
-					local h = c and c:FindFirstChildOfClass("Humanoid")
-					local r = c and c:FindFirstChild("HumanoidRootPart")
-					if h and r and r:IsA("BasePart") then
-						local offset = r.Position - strikeCenter
-						if offset.Magnitude <= 12.5 then
-							h:TakeDamage(capturedDmg)
-							local flat = Vector3.new(offset.X, 0, offset.Z)
-							local pushDir = if flat.Magnitude > 0.1 then flat.Unit else Vector3.new(0, 0, 1)
-							r.AssemblyLinearVelocity = pushDir * 36 + Vector3.new(0, 18, 0)
+
+			if b.attackCycle == 1 then
+				-- Attack 1: Overhead Hammer / Shockwave Slam at Boss Pos
+				b.slamWindup = 1.05
+				b.telegraphText = "⚠ SHOCKWAVE SLAM! Dodge [C] or step back!"
+				pushBossState()
+				local strikeCenter = Vector3.new(b.posX, topY + 0.25, b.posZ)
+				local outerRing = makePart(Workspace, "BossTelegraphOuter", Vector3.new(0.22, 26, 26),
+					CFrame.new(strikeCenter) * CFrame.Angles(0, 0, math.rad(90)),
+					Color3.fromRGB(255, 68, 86), Enum.Material.Neon, false, Enum.PartType.Cylinder, 0.65)
+				outerRing.CanQuery = false; outerRing.CanTouch = false; outerRing.CastShadow = false
+				Debris:AddItem(outerRing, 1.12)
+
+				local chargeDisc = makePart(Workspace, "BossTelegraphCharge", Vector3.new(0.26, 2, 2),
+					CFrame.new(strikeCenter + Vector3.new(0, 0.04, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+					Color3.fromRGB(255, 118, 92), Enum.Material.Neon, false, Enum.PartType.Cylinder, 0.42)
+				chargeDisc.CanQuery = false; chargeDisc.CanTouch = false; chargeDisc.CastShadow = false
+				TweenService:Create(chargeDisc, TweenInfo.new(1.05, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+					{ Size = Vector3.new(0.26, 26, 26), Transparency = 0.2 }):Play()
+				Debris:AddItem(chargeDisc, 1.12)
+
+				task.delay(1.05, function()
+					if not activeBoss then return end
+					activeBoss.telegraphText = ""
+					pushBossState()
+					spawnShockwaveRing(strikeCenter, Color3.fromRGB(255, 86, 86), 5, 30, 0.45)
+					spawnBossVfx(strikeCenter + Vector3.new(0, 1.5, 0), capturedCore, 12)
+					applyBossAoEDamage(strikeCenter, 13.5, capturedDmg, nil)
+				end)
+			elseif b.attackCycle == 2 then
+				-- Attack 2: 3 Targeted Crystal/Magma Eruption Pillars
+				b.telegraphText = "⚠ CRYSTAL ERUPTIONS! Keep moving!"
+				pushBossState()
+				for k = 1, 3 do
+					local anchor = arenaPlayers[((k - 1) % math.max(1, #arenaPlayers)) + 1] or bc
+					local spot = Vector3.new(
+						math.clamp(anchor.X + (math.random() - 0.5) * 6, bc.X - 18, bc.X + 18),
+						topY + 0.25,
+						math.clamp(anchor.Z + (math.random() - 0.5) * 6, bc.Z - 18, bc.Z + 18)
+					)
+					local warnRing = makePart(Workspace, "EruptionWarn", Vector3.new(0.2, 12, 12),
+						CFrame.new(spot) * CFrame.Angles(0, 0, math.rad(90)),
+						Color3.fromRGB(255, 152, 56), Enum.Material.Neon, false, Enum.PartType.Cylinder, 0.5)
+					warnRing.CanQuery = false; warnRing.CanTouch = false; warnRing.CastShadow = false
+					Debris:AddItem(warnRing, 1.2)
+
+					task.delay(1.1, function()
+						if not activeBoss then return end
+						if k == 3 then
+							activeBoss.telegraphText = ""
+							pushBossState()
 						end
-					end
+						local spire = SculptUtil.buildCrystalSpire(Workspace, "BossEruptionSpire", CFrame.new(spot), 2.4, 9.5, capturedCore, Enum.Material.Neon, 0.1)
+						Debris:AddItem(spire, 0.65)
+						spawnBossVfx(spot + Vector3.new(0, 3, 0), capturedCore, 6)
+						applyBossAoEDamage(spot, 6.8, math.floor(capturedDmg * 0.85), nil)
+					end)
 				end
-			end)
+			else
+				-- Attack 3: Wide Aether Nova Pulse Ring (Jump or Dash [C])
+				b.telegraphText = "⚠ AETHER NOVA! Jump or Dash [C]!"
+				pushBossState()
+				local novaOrigin = Vector3.new(b.posX, topY + 0.3, b.posZ)
+				local novaRing = makePart(Workspace, "NovaTelegraph", Vector3.new(0.22, 40, 40),
+					CFrame.new(novaOrigin) * CFrame.Angles(0, 0, math.rad(90)),
+					Color3.fromRGB(190, 92, 255), Enum.Material.Neon, false, Enum.PartType.Cylinder, 0.72)
+				novaRing.CanQuery = false; novaRing.CanTouch = false; novaRing.CastShadow = false
+				Debris:AddItem(novaRing, 1.3)
+
+				task.delay(1.22, function()
+					if not activeBoss then return end
+					activeBoss.telegraphText = ""
+					pushBossState()
+					spawnShockwaveRing(novaOrigin, capturedCore, 4, 42, 0.6)
+					applyBossAoEDamage(novaOrigin, 21, math.floor(capturedDmg * 0.9), topY + 6.2)
+				end)
+			end
 		end
 	end
 end
@@ -1076,6 +1439,10 @@ function BossManager.Init()
 			BossManager.AttackBoss(player)
 		end)
 	end
+	local skillEv = RemoteManager.GetEvent("UseCombatSkill")
+	if skillEv then
+		skillEv.OnServerEvent:Connect(onUseCombatSkill)
+	end
 	local spawnEv = RemoteManager.GetEvent("SpawnBoss")
 	if spawnEv then spawnEv.OnServerEvent:Connect(onSpawnBoss) end
 
@@ -1086,7 +1453,7 @@ function BossManager.Init()
 	end)
 
 	RunService.Heartbeat:Connect(onHeartbeat)
-	print("[CoOp] BossManager: sculpted 3D Citadel Bosses ready")
+	print("[CoOp] BossManager: articulated GLB + 3-attack Citadel Bosses & Skills ready")
 end
 
 local ok, e = pcall(BossManager.Init)

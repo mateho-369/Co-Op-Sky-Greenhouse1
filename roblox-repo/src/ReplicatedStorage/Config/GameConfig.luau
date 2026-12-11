@@ -1690,4 +1690,35 @@ GameConfig.PromoCodes = {
 	PRO2026 = { coins = 2000, gems = 35, label = "Pro Farmer Pack" },
 }
 
+-- ── Active Combat Skills (East Boss Citadel) ────────────────────────────────
+GameConfig.CombatSkills = {
+	slash = {
+		key = "slash",
+		hotkey = "Q",
+		name = "Crescent Slash",
+		cooldown = 4.5,
+		damageMult = 2.6,
+		staggerSeconds = 0.75,
+		description = "Sweeping celestial crescent wave dealing 2.6x Blade DMG & brief stagger.",
+	},
+	starfall = {
+		key = "starfall",
+		hotkey = "R",
+		name = "Celestial Starfall",
+		cooldown = 10.0,
+		damageMult = 4.2,
+		staggerSeconds = 1.1,
+		description = "Calls 3 starlight meteors onto the Boss for 4.2x Blade DMG.",
+	},
+	dash = {
+		key = "dash",
+		hotkey = "C",
+		name = "Aegis Sky Dash",
+		cooldown = 6.0,
+		shieldDuration = 1.8,
+		speedBoost = 14,
+		description = "Dashes with a 1.8s Aegis Barrier that blocks Boss AoE damage.",
+	},
+}
+
 return GameConfig

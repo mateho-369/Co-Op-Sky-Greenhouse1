@@ -75,22 +75,21 @@ npm run apply-ids
 
 ## 5. Custom 3D Mesh Kits (`assets_export/`) — របៀបដាក់ម៉ូដែល 3D ចូល Roblox Studio
 
-The workspace already includes ready-to-import Studio 3D `.obj` + `.mtl` kits in `assets_export/`:
+Currently verified Studio-Ready `.glb` models in `assets_export/`:
 
 | Kit Folder | Model File | `CustomAssets` Name | `AssetIds.luau` Slot |
 | :--- | :--- | :--- | :--- |
-| `assets_export/greenhouse/` | `Conservatory_Frame.obj` + `Conservatory_Glazing.obj` | `Conservatory` | `AssetIds.Conservatory.Model` |
-| `assets_export/dragon/` | `Pet_dragon_Studio_Ready.glb` (ឬ `Crimson_Sky_Dragon.obj`) | `Pet_dragon` | `AssetIds.Pets.dragon` |
-| `assets_export/phoenix/` | `Pet_phoenix_Studio_Ready.glb` | `Pet_phoenix` | `AssetIds.Pets.phoenix` |
-| `assets_export/tools/` | `Golden_Watering_Can.obj` | `Tool_WateringCan` | `AssetIds.Tools.WateringCan` |
-| `assets_export/tools/` | `Crystal_Sky_Pickaxe.obj` | `Tool_SkyPickaxe` | `AssetIds.Tools.CrystalPickaxe` |
-| `assets_export/tools/` | `Celestial_Sky_Blade.obj` | `Tool_CelestialBlade` | `AssetIds.Tools.CelestialBlade` |
+| `assets_export/tools/` | `Tool_CelestialBlade.glb` | `Tool_CelestialBlade` | `AssetIds.Tools.CelestialBlade` |
+| `assets_export/boss_golem/` | `Boss_crystal_golem.glb` | `Boss_crystal_golem` | `AssetIds.Bosses.crystal_golem` |
+| `assets_export/drake/` | `Pet_drake.glb` | `Pet_drake` | `AssetIds.Pets.drake` |
+
+*(រាល់ Tools, Greenhouse, Bosses, Pets ផ្សេងៗ រួមទាំង `Crimson Sky Dragon`, `Aether Void Wyrm`, Fruits, Houses និង Ores ដែលកំពុងបង្កើតថ្មីតាម DesignArena Prompts នឹងត្រូវបន្ថែមចូល `assets_export/` ជាទម្រង់ `.glb` ស្អាតៗម្តងមួយៗ!)*
 
 ### ជំហានងាយៗក្នុង Roblox Studio (តេស្តភ្លាមៗមិនចាំបាច់ Upload)
 1. បើក `roblox-repo/SkyGreenhouse.rbxlx` ក្នុង Roblox Studio ។
 2. នៅក្រោម **`ReplicatedStorage`** សូមបង្កើត `Folder` ថ្មីឈ្មោះ **`CustomAssets`** ។
-3. ចុច **Avatar / Model → Import 3D** ហើយជ្រើសរើសឯកសារ `.glb` ឬ `.obj` (ឬពន្លា `.zip`) ពីថត `assets_export/` ។ (សម្រាប់នាគ `.glb` សូមកំណត់ `WingMembranes.DoubleSided = true`) ។
-4. ប្តូរឈ្មោះ Model ដែល Import រួចទៅតាមតារាងខាងលើ (ឧ. **`Pet_dragon`**, **`Tool_WateringCan`**, **`Tool_CelestialBlade`**) រួចអូសដាក់ចូលក្នុង **`ReplicatedStorage/CustomAssets`** ។
+3. ចុច **Avatar / Model → Import 3D** ហើយជ្រើសរើសឯកសារ `.glb` ពីថត `assets_export/` ។ (សម្រាប់នាគ `.glb` សូមកំណត់ `DoubleSided = true` លើស្លាបប្រសិនបើមើលពីក្រោមស្ដើង) ។
+4. ប្តូរឈ្មោះ Model ដែល Import រួចទៅតាមឈ្មោះ `CustomAssets` (ឧ. **`Tool_CelestialBlade`**, **`Boss_crystal_golem`**, **`Pet_drake`**) រួចអូសដាក់ចូលក្នុង **`ReplicatedStorage/CustomAssets`** ។
 5. ចុច **Play (F5)** — `AssetLoader.luau` នឹងផ្ទុកម៉ូដែល 3D របស់អ្នកដោយស្វ័យប្រវត្តិ (បើមិនទាន់ដាក់ ហ្គេមនៅតែដំណើរការជាមួយម៉ូដែល Procedural ដើម) ។
 
 ---

@@ -686,7 +686,85 @@ local function spawnMagnetLoot(origin: Vector3, color: Color3, count: number)
 	end
 end
 
-local function spawnHeldToolActionFx(expectedKind: string, targetPos: Vector3, fallbackColor: Color3)
+local baseToolGrips: { [Tool]: CFrame } = setmetatable({}, { __mode = "k" }) :: any
+local activeSwingCancel: { [Tool]: number } = setmetatable({}, { __mode = "k" }) :: any
+
+local function playCharacterArmSwing(style: string)
+	local char = player.Character
+	if not char then return end
+
+	-- Tween equipped Tool.Grip for crisp tactile strike/pour feel
+	local tool = char:FindFirstChildWhichIsA("Tool")
+	if tool then
+		if not baseToolGrips[tool] then
+			baseToolGrips[tool] = tool.Grip
+		end
+		local origGrip = baseToolGrips[tool]
+		local token = (activeSwingCancel[tool] or 0) + 1
+		activeSwingCancel[tool] = token
+
+		local windCF = origGrip * CFrame.Angles(math.rad(38), 0, math.rad(-14))
+		local hitCF = origGrip * CFrame.Angles(math.rad(-72), math.rad(16), math.rad(18))
+		if style == "pour" then
+			windCF = origGrip * CFrame.Angles(math.rad(14), 0, 0)
+			hitCF = origGrip * CFrame.Angles(math.rad(-42), 0, math.rad(-10))
+		elseif style == "spin" then
+			windCF = origGrip * CFrame.Angles(math.rad(45), math.rad(-45), math.rad(-25))
+			hitCF = origGrip * CFrame.Angles(math.rad(-85), math.rad(75), math.rad(32))
+		elseif style == "dash" then
+			windCF = origGrip * CFrame.Angles(math.rad(-25), math.rad(40), math.rad(-30))
+			hitCF = origGrip * CFrame.Angles(math.rad(-25), math.rad(40), math.rad(-30))
+		end
+
+		local t1 = TweenService:Create(tool, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Grip = windCF })
+		t1:Play()
+		t1.Completed:Connect(function()
+			if activeSwingCancel[tool] ~= token or not tool.Parent then return end
+			local t2 = TweenService:Create(tool, TweenInfo.new(0.11, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Grip = hitCF })
+			t2:Play()
+			t2.Completed:Connect(function()
+				if activeSwingCancel[tool] ~= token or not tool.Parent then return end
+				TweenService:Create(tool, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Grip = origGrip }):Play()
+			end)
+		end)
+	end
+
+	-- Tween Character Right Shoulder Motor6D (R15 or R6)
+	local upperArm = char:FindFirstChild("RightUpperArm")
+	local r15Motor = if upperArm then upperArm:FindFirstChild("RightShoulder") else nil
+	local torso = char:FindFirstChild("Torso")
+	local r6Motor = if torso then torso:FindFirstChild("Right Shoulder") else nil
+	local motor = (if r15Motor and r15Motor:IsA("Motor6D") then r15Motor elseif r6Motor and r6Motor:IsA("Motor6D") then r6Motor else nil) :: Motor6D?
+	if motor then
+		local baseC0 = motor:GetAttribute("OrigC0")
+		if typeof(baseC0) ~= "CFrame" then
+			baseC0 = motor.C0
+			motor:SetAttribute("OrigC0", baseC0)
+		end
+		local swingAngle = if style == "pour" then math.rad(35) elseif style == "spin" then math.rad(108) else math.rad(88)
+		local origC0 = baseC0 :: CFrame
+		local raise = TweenService:Create(motor, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			C0 = origC0 * CFrame.Angles(swingAngle, 0, 0),
+		})
+		raise:Play()
+		raise.Completed:Connect(function()
+			if not motor.Parent then return end
+			local slash = TweenService:Create(motor, TweenInfo.new(0.11, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+				C0 = origC0 * CFrame.Angles(math.rad(-28), 0, math.rad(-12)),
+			})
+			slash:Play()
+			slash.Completed:Connect(function()
+				if not motor.Parent then return end
+				TweenService:Create(motor, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { C0 = origC0 }):Play()
+			end)
+		end)
+	end
+end
+
+local function spawnHeldToolActionFx(expectedKind: string, targetPos: Vector3, fallbackColor: Color3, customStyle: string?)
+	local animStyle = customStyle or (if expectedKind == "WateringCan" then "pour" else "swing")
+	playCharacterArmSwing(animStyle)
+
 	local char = player.Character
 	local equippedTool: Tool? = nil
 	local originPos = targetPos + Vector3.new(0, 2, 0)
@@ -712,11 +790,6 @@ local function spawnHeldToolActionFx(expectedKind: string, targetPos: Vector3, f
 		local handle = equippedTool:FindFirstChild("Handle")
 		if handle and handle:IsA("BasePart") then
 			originPos = handle.Position
-		end
-		if equippedTool:GetAttribute("ToolKind") == expectedKind then
-			pcall(function()
-				equippedTool:Activate()
-			end)
 		end
 	end
 
@@ -1322,6 +1395,62 @@ function FarmVisuals.Init()
 
 	-- Click / tap a plot to plant, water, or harvest (action auto-chosen by plot state).
 	table.insert(connections, UserInputService.InputBegan:Connect(onInputBegan))
+
+	-- Bind LocalToolAnim signal so HUD hotkeys ([F]/[Q]/[R]/[C]) trigger tool swing + slash VFX
+	local animSignal = Instance.new("BindableEvent")
+	animSignal.Name = "LocalToolAnim"
+	animSignal.Parent = player
+	table.insert(connections, animSignal.Event:Connect(function(kind: string, style: string?)
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local forward = if root and root:IsA("BasePart") then (root.Position + root.CFrame.LookVector * 7) else Vector3.zero
+		local color = if style == "spin" then Color3.fromRGB(120, 240, 255) elseif style == "dash" then Color3.fromRGB(140, 245, 255) else Color3.fromRGB(255, 198, 92)
+		if style == "dash" then
+			playCharacterArmSwing("dash")
+			return
+		end
+		spawnHeldToolActionFx(kind or "CelestialBlade", forward, color, style or "swing")
+	end))
+
+	-- Swing equipped tools cleanly whenever activated in Roblox
+	local hookedTools: { [Tool]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+	local function watchCharacterTools(char: Model)
+		local function hookTool(inst: Instance)
+			if not inst:IsA("Tool") or hookedTools[inst] then return end
+			hookedTools[inst] = true
+			inst.Activated:Connect(function()
+				local kind = tostring(inst:GetAttribute("ToolKind") or "CelestialBlade")
+				local style = if kind == "WateringCan" then "pour" else "swing"
+				playCharacterArmSwing(style)
+				if kind == "CelestialBlade" then
+					local bossFolder = Workspace:FindFirstChild("BossArena")
+					local boss = if bossFolder then bossFolder:FindFirstChild("SkyBoss") else nil
+					local bRoot = if boss then boss.PrimaryPart else nil
+					local pRoot = char:FindFirstChild("HumanoidRootPart")
+					if bRoot and pRoot and pRoot:IsA("BasePart") and (bRoot.Position - pRoot.Position).Magnitude <= 38 then
+						local now = os.clock()
+						if (actionCooldown["boss_atk"] or 0) <= now then
+							actionCooldown["boss_atk"] = now + 0.35
+							local remote = ClientRemotes.Get("AttackBoss")
+							if remote and remote:IsA("RemoteEvent") then
+								(remote :: RemoteEvent):FireServer()
+							end
+							ClientAudio.PlayCombo("combo", 0.85, 1.0, 6)
+							spawnHeldToolActionFx("CelestialBlade", bRoot.Position, Color3.fromRGB(255, 198, 92), "swing")
+						end
+					end
+				end
+			end)
+		end
+		for _, ch in ipairs(char:GetChildren()) do
+			hookTool(ch)
+		end
+		table.insert(connections, char.ChildAdded:Connect(hookTool))
+	end
+	if player.Character then
+		watchCharacterTools(player.Character)
+	end
+	table.insert(connections, player.CharacterAdded:Connect(watchCharacterTools))
 
 	-- Tactile hover highlight on PC/mouse for plots, crystal ore veins, and bosses.
 	if UserInputService.MouseEnabled then

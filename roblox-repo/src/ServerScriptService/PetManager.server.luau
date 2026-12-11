@@ -729,7 +729,35 @@ local function buildPetModel(ownerName: string, petKey: string, petLevel: number
 			end
 		end
 		model:ScaleTo(scale)
-		model:PivotTo(CFrame.new(0, 0, 0))
+		local origin = CFrame.new(0, 0, 0)
+		model:PivotTo(origin)
+
+		-- Auto-rig named Wing_L / Wing_R and Tail / Tail_Spade nodes from exported .glb models
+		for _, spec in ipairs({ { side = -1, name = "Wing_L" }, { side = 1, name = "Wing_R" } }) do
+			local wp = model:FindFirstChild(spec.name, true)
+			if wp and wp:IsA("BasePart") then
+				local shoulderPos = Vector3.new(spec.side * wp.Size.X * 0.18, wp.Position.Y, wp.Position.Z)
+				local shoulderCF = origin * CFrame.new(shoulderPos)
+				table.insert(wings, {
+					side = spec.side,
+					shoulderOffset = shoulderPos,
+					elbowOffset = Vector3.new(spec.side * wp.Size.X * 0.35, 0, 0),
+					innerPieces = { { part = wp, relCF = shoulderCF:ToObjectSpace(wp.CFrame) } },
+					outerPieces = {},
+				})
+			end
+		end
+		for idx, tailName in ipairs({ "Tail", "Tail_Spade" }) do
+			local tp = model:FindFirstChild(tailName, true)
+			if tp and tp:IsA("BasePart") then
+				local segBase = origin * CFrame.new(0, tp.Position.Y, tp.Position.Z)
+				table.insert(tailSegs, {
+					distZ = tp.Position.Z,
+					heightY = tp.Position.Y,
+					parts = { { part = tp, relCF = segBase:ToObjectSpace(tp.CFrame) } },
+				})
+			end
+		end
 	else
 		model = Instance.new("Model")
 		model.Name = "Pet_" .. ownerName

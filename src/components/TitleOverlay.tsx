@@ -3,9 +3,10 @@ import { StudioExportModal } from './StudioExportModal';
 
 interface TitleOverlayProps {
   onStart: () => void;
+  onOpenDesignArena: () => void;
 }
 
-export const TitleOverlay: React.FC<TitleOverlayProps> = ({ onStart }) => {
+export const TitleOverlay: React.FC<TitleOverlayProps> = ({ onStart, onOpenDesignArena }) => {
   const [studioView, setStudioView] = useState<'setup' | 'catalog' | null>(null);
 
   return (
@@ -72,21 +73,29 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({ onStart }) => {
             type="button"
             data-start="true"
             onClick={onStart}
-            className="cursor-pointer rounded-xl bg-[#1d6342] px-9 py-3 text-base font-semibold tracking-wide text-[#fbf9f4] shadow-sm transition-all hover:bg-[#175035] hover:-translate-y-0.5 active:translate-y-0"
+            className="cursor-pointer rounded-xl bg-[#1d6342] px-8 py-3 text-base font-semibold tracking-wide text-[#fbf9f4] shadow-sm transition-all hover:bg-[#175035] hover:-translate-y-0.5 active:translate-y-0 whitespace-nowrap shrink-0"
           >
             Enter Greenhouse
           </button>
           <button
             type="button"
+            data-open-hub="true"
+            onClick={onOpenDesignArena}
+            className="cursor-pointer rounded-xl border border-[#14532d]/30 bg-[#14532d]/10 px-5 py-3 text-sm font-semibold text-[#14532d] shadow-sm transition-all hover:bg-[#14532d]/18 whitespace-nowrap shrink-0"
+          >
+            DesignArena 3D Prompts &amp; Checklist
+          </button>
+          <button
+            type="button"
             onClick={() => setStudioView('setup')}
-            className="cursor-pointer rounded-xl border border-[#18241d]/20 bg-[#efe9da] px-5 py-3 text-sm font-semibold text-[#18241d] shadow-sm transition-all hover:bg-[#e5decb]"
+            className="cursor-pointer rounded-xl border border-[#18241d]/20 bg-[#efe9da] px-5 py-3 text-sm font-semibold text-[#18241d] shadow-sm transition-all hover:bg-[#e5decb] whitespace-nowrap shrink-0"
           >
             Roblox Studio &amp; Rojo Pack
           </button>
           <button
             type="button"
             onClick={() => setStudioView('catalog')}
-            className="cursor-pointer rounded-xl border border-[#c4a259]/50 bg-[#162820] px-5 py-3 text-sm font-semibold text-[#e7d093] shadow-sm transition-all hover:bg-[#1e352b]"
+            className="cursor-pointer rounded-xl border border-[#c4a259]/50 bg-[#162820] px-5 py-3 text-sm font-semibold text-[#e7d093] shadow-sm transition-all hover:bg-[#1e352b] whitespace-nowrap shrink-0"
           >
             All Items &amp; Pets (Roblox Look)
           </button>

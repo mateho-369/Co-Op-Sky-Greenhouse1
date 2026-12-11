@@ -1,5 +1,10 @@
 import {
+  BLADE_TIERS,
+  BOSS_ARENA_CENTER,
+  BOSS_ORDER,
+  BOSSES,
   CART_CAPACITY,
+  COMBAT_SKILLS,
   COMBO_DECAY_SECONDS,
   COMBO_TIERS,
   COMBO_WINDOW_SECONDS,
@@ -20,6 +25,7 @@ import {
   TOOLS,
   TREAT_PRODUCTS,
   WEATHER_SHOP,
+  type CombatSkillKey,
   type MutationType,
   type TreatProductKey,
   type WeatherType,
@@ -49,6 +55,42 @@ export interface PlayerBuffs {
   harvestFeverUntil: number;
 }
 
+export interface BossTelegraphState {
+  kind: 'slam' | 'eruption' | 'nova';
+  label: string;
+  x: number;
+  z: number;
+  radius: number;
+  startedAt: number;
+  firesAt: number;
+  spots?: Array<[number, number]>;
+}
+
+export interface BossRuntimeState {
+  active: boolean;
+  id: string;
+  hp: number;
+  maxHp: number;
+  x: number;
+  z: number;
+  yaw: number;
+  phase2: boolean;
+  respawnIn: number;
+  orderIdx: number;
+  attackCycle: number;
+  nextAttackAt: number;
+  telegraph: BossTelegraphState | null;
+  stunnedUntil: number;
+  lastStrikeAt: number;
+  lastHitAt: number;
+  lastSlamAt: number;
+  lastPetBoltAt: number;
+  lastSkillSeq: number;
+  lastSkillKind: 'basic' | CombatSkillKey | null;
+  lastSkillX: number;
+  lastSkillZ: number;
+}
+
 export interface GameState {
   elapsed: number;
   coins: number;
@@ -57,6 +99,15 @@ export interface GameState {
   rebirths: number;
   toolLevel: number;
   basketLevel: number;
+  bladeLevel: number;
+  playerHp: number;
+  playerMaxHp: number;
+  shieldUntil: number;
+  playerHurtAt: number;
+  playerRespawnSeq: number;
+  bossKills: number;
+  skillCooldowns: Record<CombatSkillKey, number>;
+  boss: BossRuntimeState;
   unlockedExtraPlots: number;
   selectedSeed: string;
   seedInventory: Record<string, number>;
@@ -111,6 +162,34 @@ export function generateShopStock(rng: () => number = Math.random): Record<strin
   return stock;
 }
 
+function makeBossState(bossId: string, orderIdx: number, elapsed = 0): BossRuntimeState {
+  const cfg = BOSSES[bossId] ?? BOSSES.crystal_golem;
+  return {
+    active: true,
+    id: cfg.id,
+    hp: cfg.maxHp,
+    maxHp: cfg.maxHp,
+    x: BOSS_ARENA_CENTER[0],
+    z: BOSS_ARENA_CENTER[2],
+    yaw: -Math.PI / 2,
+    phase2: false,
+    respawnIn: 0,
+    orderIdx,
+    attackCycle: 0,
+    nextAttackAt: elapsed + 3.2,
+    telegraph: null,
+    stunnedUntil: -99,
+    lastStrikeAt: -99,
+    lastHitAt: -99,
+    lastSlamAt: -99,
+    lastPetBoltAt: elapsed,
+    lastSkillSeq: 0,
+    lastSkillKind: null,
+    lastSkillX: BOSS_ARENA_CENTER[0],
+    lastSkillZ: BOSS_ARENA_CENTER[2],
+  };
+}
+
 export function createInitialGameState(rng: () => number = createSeededRng()): GameState {
   const plots: PlotState[] = PLOT_POSITIONS.map((pos, idx) => ({
     id: idx + 1,
@@ -129,6 +208,15 @@ export function createInitialGameState(rng: () => number = createSeededRng()): G
     rebirths: 0,
     toolLevel: 1,
     basketLevel: 1,
+    bladeLevel: 1,
+    playerHp: 100,
+    playerMaxHp: 100,
+    shieldUntil: 0,
+    playerHurtAt: -99,
+    playerRespawnSeq: 0,
+    bossKills: 0,
+    skillCooldowns: { slash: 0, starfall: 0, dash: 0 },
+    boss: makeBossState('crystal_golem', 0, 0),
     unlockedExtraPlots: 0,
     selectedSeed: 'Sunberry',
     seedInventory: { Sunberry: 1 },
@@ -842,10 +930,383 @@ export function cancelTrade(state: GameState): GameState {
   );
 }
 
+export function getBladeDamage(bladeLevel: number): number {
+  const tier = BLADE_TIERS[Math.max(0, Math.min(BLADE_TIERS.length - 1, bladeLevel - 1))];
+  return tier ? tier.damage : 22;
+}
+
+export function upgradeBlade(state: GameState): GameState {
+  const nextTier = BLADE_TIERS[state.bladeLevel];
+  if (!nextTier) {
+    return pushEvent(state, 'Celestial Blade is already max tier!', 'Info');
+  }
+  if (state.coins < nextTier.cost) {
+    return pushEvent(state, `Need ${nextTier.cost}c for ${nextTier.name}.`, 'Warning');
+  }
+  return pushEvent(
+    {
+      ...state,
+      coins: state.coins - nextTier.cost,
+      bladeLevel: state.bladeLevel + 1,
+    },
+    `Forged ${nextTier.name} (${nextTier.damage} Base DMG)!`,
+    'Success',
+  );
+}
+
+export function summonBoss(state: GameState, bossId: string): GameState {
+  const cfg = BOSSES[bossId];
+  if (!cfg) return state;
+  if (state.boss.active) {
+    return pushEvent(state, `${BOSSES[state.boss.id]?.name ?? 'Boss'} is already in the Citadel!`, 'Info');
+  }
+  const orderIdx = Math.max(0, BOSS_ORDER.indexOf(bossId as (typeof BOSS_ORDER)[number]));
+  return pushEvent(
+    {
+      ...state,
+      boss: makeBossState(bossId, orderIdx, state.elapsed),
+    },
+    `${cfg.name} awakened in the East Boss Citadel!`,
+    'Warning',
+  );
+}
+
+function applyBossDamage(
+  state: GameState,
+  dmg: number,
+  skillKind: 'basic' | CombatSkillKey,
+  staggerSec: number,
+  vfxX: number,
+  vfxZ: number,
+): GameState {
+  if (!state.boss.active || dmg <= 0) return state;
+  const cfg = BOSSES[state.boss.id] ?? BOSSES.crystal_golem;
+  const nextHp = Math.max(0, state.boss.hp - dmg);
+  const nextSeq = state.boss.lastSkillSeq + 1;
+
+  if (nextHp <= 0) {
+    const mult = getPayoutMultiplier(state);
+    const coins = Math.round(cfg.coinReward * mult);
+    const gems = cfg.gemReward;
+    const nextOrder = (state.boss.orderIdx + 1) % BOSS_ORDER.length;
+    const nextState: GameState = {
+      ...state,
+      coins: state.coins + coins,
+      gems: state.gems + gems,
+      bossKills: state.bossKills + 1,
+      fireworksBurstAt: state.elapsed,
+      boss: {
+        ...state.boss,
+        active: false,
+        hp: 0,
+        phase2: false,
+        respawnIn: 10,
+        orderIdx: nextOrder,
+        telegraph: null,
+        lastHitAt: state.elapsed,
+        lastSkillSeq: nextSeq,
+        lastSkillKind: skillKind,
+        lastSkillX: vfxX,
+        lastSkillZ: vfxZ,
+      },
+    };
+    return pushEvent(nextState, `Defeated ${cfg.name}! +${coins}c & +${gems} Gems!`, 'Success');
+  }
+
+  const enteredPhase2 = !state.boss.phase2 && nextHp <= state.boss.maxHp * 0.5;
+  const nextBoss: BossRuntimeState = {
+    ...state.boss,
+    hp: nextHp,
+    phase2: state.boss.phase2 || enteredPhase2,
+    stunnedUntil: staggerSec > 0 ? Math.max(state.boss.stunnedUntil, state.elapsed + staggerSec) : state.boss.stunnedUntil,
+    lastHitAt: state.elapsed,
+    lastSkillSeq: nextSeq,
+    lastSkillKind: skillKind,
+    lastSkillX: vfxX,
+    lastSkillZ: vfxZ,
+  };
+  const withBoss = { ...state, boss: nextBoss };
+  if (enteredPhase2) {
+    return pushEvent(withBoss, `${cfg.name} entered PHASE 2 ENRAGE!`, 'Warning');
+  }
+  return withBoss;
+}
+
+export function attackBossBasic(
+  state: GameState,
+  playerPos?: [number, number],
+  rng: () => number = Math.random,
+): GameState {
+  if (!state.boss.active) {
+    return pushEvent(state, 'Citadel clear — Boss respawning soon or summon at the Altar!', 'Info');
+  }
+  if (state.elapsed - state.boss.lastStrikeAt < 0.35) {
+    return state;
+  }
+  if (playerPos) {
+    const dist = Math.hypot(playerPos[0] - state.boss.x, playerPos[1] - state.boss.z);
+    if (dist > 14.5) {
+      return pushEvent(state, 'Cross the East Bridge into Boss Citadel to strike!', 'Warning');
+    }
+  }
+  const baseDmg = getBladeDamage(state.bladeLevel);
+  const crit = rng() < 0.22;
+  const dmg = Math.round(baseDmg * (crit ? 1.6 : 1.0));
+  const stamped: GameState = {
+    ...state,
+    boss: { ...state.boss, lastStrikeAt: state.elapsed },
+  };
+  const hit = applyBossDamage(stamped, dmg, 'basic', 0, state.boss.x, state.boss.z);
+  return crit && hit.boss.active
+    ? pushEvent(hit, `CRITICAL Slash! -${dmg} HP`, 'Success')
+    : hit;
+}
+
+export function useCombatSkill(
+  state: GameState,
+  skillKey: CombatSkillKey,
+  playerPos?: [number, number],
+): GameState {
+  const skill = COMBAT_SKILLS[skillKey];
+  if (!skill) return state;
+  const cdUntil = state.skillCooldowns[skillKey] ?? 0;
+  if (state.elapsed < cdUntil) {
+    return pushEvent(
+      state,
+      `${skill.name} recharging (${(cdUntil - state.elapsed).toFixed(1)}s).`,
+      'Warning',
+    );
+  }
+
+  if (skillKey === 'dash') {
+    const dur = skill.shieldDuration ?? 1.8;
+    const vx = playerPos ? playerPos[0] : state.boss.x;
+    const vz = playerPos ? playerPos[1] : state.boss.z;
+    const nextState: GameState = {
+      ...state,
+      shieldUntil: state.elapsed + dur,
+      skillCooldowns: { ...state.skillCooldowns, dash: state.elapsed + skill.cooldown },
+      boss: {
+        ...state.boss,
+        lastSkillSeq: state.boss.lastSkillSeq + 1,
+        lastSkillKind: 'dash',
+        lastSkillX: vx,
+        lastSkillZ: vz,
+      },
+    };
+    return pushEvent(nextState, `Aegis Sky Dash! Barrier blocks Boss AoE (${dur.toFixed(1)}s).`, 'Info');
+  }
+
+  if (!state.boss.active) {
+    return pushEvent(state, 'Summon a Boss at the East Citadel first!', 'Info');
+  }
+  if (playerPos) {
+    const dist = Math.hypot(playerPos[0] - state.boss.x, playerPos[1] - state.boss.z);
+    if (dist > 18.5) {
+      return pushEvent(state, `Move closer to the Boss to cast ${skill.name}!`, 'Warning');
+    }
+  }
+
+  const dmg = Math.round(getBladeDamage(state.bladeLevel) * skill.damageMult);
+  const cooled: GameState = {
+    ...state,
+    skillCooldowns: { ...state.skillCooldowns, [skillKey]: state.elapsed + skill.cooldown },
+    boss: { ...state.boss, lastStrikeAt: state.elapsed },
+  };
+  const struck = applyBossDamage(cooled, dmg, skillKey, skill.staggerSeconds, state.boss.x, state.boss.z);
+  return struck.boss.active
+    ? pushEvent(struck, `${skill.name}! -${dmg} HP`, 'Success')
+    : struck;
+}
+
+export interface PlayerSimContext {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export function stepBossEncounter(
+  state: GameState,
+  dt: number,
+  playerCtx?: PlayerSimContext,
+  rng: () => number = Math.random,
+): GameState {
+  const b = state.boss;
+  if (!b.active) {
+    const nextRespawn = b.respawnIn - dt;
+    if (nextRespawn <= 0) {
+      const nextId = BOSS_ORDER[b.orderIdx % BOSS_ORDER.length];
+      const spawned = makeBossState(nextId, b.orderIdx, state.elapsed);
+      const cfg = BOSSES[nextId] ?? BOSSES.crystal_golem;
+      return pushEvent(
+        { ...state, boss: spawned },
+        `${cfg.name} descended into the East Boss Citadel!`,
+        'Warning',
+      );
+    }
+    return {
+      ...state,
+      playerHp: Math.min(state.playerMaxHp, state.playerHp + dt * 5),
+      boss: { ...b, respawnIn: nextRespawn },
+    };
+  }
+
+  if (!playerCtx) {
+    return state;
+  }
+
+  const distToArena = Math.hypot(playerCtx.x - BOSS_ARENA_CENTER[0], playerCtx.z - BOSS_ARENA_CENTER[2]);
+  const inArena = distToArena <= 16.5;
+
+  // Gentle HP regen outside active arena combat
+  let nextHp = inArena ? state.playerHp : Math.min(state.playerMaxHp, state.playerHp + dt * 6);
+  let hurtAt = state.playerHurtAt;
+  let respawnSeq = state.playerRespawnSeq;
+  let shieldUntil = state.shieldUntil;
+  let boss = { ...b };
+  let eventMsg: { text: string; kind: 'Info' | 'Success' | 'Warning' } | null = null;
+
+  // Face & chase player inside East Citadel when not stunned or winding up slam
+  if (inArena && state.elapsed >= boss.stunnedUntil && boss.telegraph?.kind !== 'slam') {
+    const dx = playerCtx.x - boss.x;
+    const dz = playerCtx.z - boss.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 0.2) {
+      boss.yaw = Math.atan2(dx, dz);
+    }
+    if (d > 3.6) {
+      const spd = boss.phase2 ? 4.8 : 3.2;
+      const step = Math.min(spd * dt, d - 3.4);
+      let nx = boss.x + (dx / d) * step;
+      let nz = boss.z + (dz / d) * step;
+      const ax = nx - BOSS_ARENA_CENTER[0];
+      const az = nz - BOSS_ARENA_CENTER[2];
+      const ad = Math.hypot(ax, az);
+      if (ad > 9.5) {
+        nx = BOSS_ARENA_CENTER[0] + (ax / ad) * 9.5;
+        nz = BOSS_ARENA_CENTER[2] + (az / ad) * 9.5;
+      }
+      boss.x = nx;
+      boss.z = nz;
+    }
+  } else if (inArena) {
+    const dx = playerCtx.x - boss.x;
+    const dz = playerCtx.z - boss.z;
+    if (Math.hypot(dx, dz) > 0.2) {
+      boss.yaw = Math.atan2(dx, dz);
+    }
+  }
+
+  let nextState: GameState = {
+    ...state,
+    playerHp: nextHp,
+    playerHurtAt: hurtAt,
+    playerRespawnSeq: respawnSeq,
+    shieldUntil,
+    boss,
+  };
+
+  // Active Pet companion DPS bolt every 1.4s in arena
+  if (inArena && nextState.activePet && nextState.elapsed - boss.lastPetBoltAt >= 1.4) {
+    const petDmg = Math.max(8, Math.round(getBladeDamage(nextState.bladeLevel) * 0.45));
+    nextState = {
+      ...nextState,
+      boss: { ...nextState.boss, lastPetBoltAt: nextState.elapsed },
+    };
+    nextState = applyBossDamage(nextState, petDmg, 'basic', 0, nextState.boss.x, nextState.boss.z);
+    if (!nextState.boss.active) return nextState;
+    boss = { ...nextState.boss };
+  }
+
+  // Telegraph resolution & next attack scheduling
+  const cfg = BOSSES[boss.id] ?? BOSSES.crystal_golem;
+  if (boss.telegraph && nextState.elapsed >= boss.telegraph.firesAt) {
+    const tg = boss.telegraph;
+    boss.telegraph = null;
+    boss.lastSlamAt = nextState.elapsed;
+    const rawDmg = Math.round(cfg.attackDamage * (boss.phase2 ? 1.25 : 1.0));
+    let hit = false;
+    if (tg.kind === 'eruption' && tg.spots) {
+      hit = tg.spots.some(([sx, sz]) => Math.hypot(playerCtx.x - sx, playerCtx.z - sz) <= tg.radius);
+    } else {
+      const pDist = Math.hypot(playerCtx.x - tg.x, playerCtx.z - tg.z);
+      hit = pDist <= tg.radius && !(tg.kind === 'nova' && playerCtx.y >= 1.35);
+    }
+
+    if (hit && inArena) {
+      if (shieldUntil > nextState.elapsed) {
+        eventMsg = { text: 'Aegis Barrier blocked Boss shockwave!', kind: 'Info' };
+      } else {
+        nextHp = Math.max(0, nextHp - rawDmg);
+        hurtAt = nextState.elapsed;
+        if (nextHp <= 0) {
+          nextHp = nextState.playerMaxHp;
+          respawnSeq += 1;
+          eventMsg = { text: 'Defeated by Boss! Revived back at the Sky Conservatory.', kind: 'Warning' };
+        } else {
+          eventMsg = { text: `${cfg.name} hit you for -${rawDmg} HP! Dash [C] to block.`, kind: 'Warning' };
+        }
+      }
+    }
+  } else if (!boss.telegraph && inArena && nextState.elapsed >= boss.nextAttackAt && nextState.elapsed >= boss.stunnedUntil) {
+    const cycle = (boss.attackCycle % 3) + 1;
+    boss.attackCycle = cycle;
+    const interval = boss.phase2 ? 3.8 : 5.0;
+    boss.nextAttackAt = nextState.elapsed + interval;
+
+    if (cycle === 1) {
+      boss.telegraph = {
+        kind: 'slam',
+        label: 'SHOCKWAVE SLAM — Step out or Dash [C]!',
+        x: boss.x,
+        z: boss.z,
+        radius: 6.2,
+        startedAt: nextState.elapsed,
+        firesAt: nextState.elapsed + 1.15,
+      };
+    } else if (cycle === 2) {
+      const spots: Array<[number, number]> = [0, 1, 2].map(() => [
+        Math.max(BOSS_ARENA_CENTER[0] - 10, Math.min(BOSS_ARENA_CENTER[0] + 10, playerCtx.x + (rng() - 0.5) * 6)),
+        Math.max(BOSS_ARENA_CENTER[2] - 10, Math.min(BOSS_ARENA_CENTER[2] + 10, playerCtx.z + (rng() - 0.5) * 6)),
+      ]);
+      boss.telegraph = {
+        kind: 'eruption',
+        label: 'CRYSTAL ERUPTIONS — Keep Moving!',
+        x: playerCtx.x,
+        z: playerCtx.z,
+        radius: 3.1,
+        startedAt: nextState.elapsed,
+        firesAt: nextState.elapsed + 1.2,
+        spots,
+      };
+    } else {
+      boss.telegraph = {
+        kind: 'nova',
+        label: 'AETHER NOVA — Jump [Space] or Dash [C]!',
+        x: boss.x,
+        z: boss.z,
+        radius: 11.5,
+        startedAt: nextState.elapsed,
+        firesAt: nextState.elapsed + 1.25,
+      };
+    }
+  }
+
+  nextState = {
+    ...nextState,
+    playerHp: nextHp,
+    playerHurtAt: hurtAt,
+    playerRespawnSeq: respawnSeq,
+    boss,
+  };
+  return eventMsg ? pushEvent(nextState, eventMsg.text, eventMsg.kind) : nextState;
+}
+
 export function tickSimulation(
   state: GameState,
   dt: number,
   rng: () => number = Math.random,
+  playerCtx?: PlayerSimContext,
 ): GameState {
   const clampedDt = Math.min(Math.max(dt, 0), 0.1);
   const nextElapsed = state.elapsed + clampedDt;
@@ -917,5 +1378,6 @@ export function tickSimulation(
     }
   }
 
+  nextState = stepBossEncounter(nextState, clampedDt, playerCtx, rng);
   return nextState;
 }

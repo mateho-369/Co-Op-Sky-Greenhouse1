@@ -1,7 +1,20 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { CROP_MAP, EXTRA_PLOT_POSITIONS, LAND_SLOTS, PALETTE, PETS, PLOT_POSITIONS } from './config';
-import type { GameState } from './engine';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {
+  BOSS_ARENA_CENTER,
+  BOSS_ARENA_HALF_SIZE,
+  BOSS_BRIDGE_BOUNDS,
+  BOSSES,
+  CROP_MAP,
+  EXTRA_PLOT_POSITIONS,
+  LAND_SLOTS,
+  PALETTE,
+  PETS,
+  PLOT_POSITIONS,
+  type CombatSkillKey,
+} from './config';
+import type { GameState, PlayerSimContext } from './engine';
 import { createSignTexture, createWorldTextures, type SignTheme } from './worldMaterials';
 
 export type InteractTarget =
@@ -11,14 +24,23 @@ export type InteractTarget =
   | { kind: 'juicer' }
   | { kind: 'cart' }
   | { kind: 'worldStore'; tab: 'store' | 'weather' }
-  | { kind: 'trade' };
+  | { kind: 'trade' }
+  | { kind: 'boss' }
+  | { kind: 'bossAltar' };
+
+export interface WorldApi {
+  warpToBossArena: () => void;
+}
 
 export interface WorldCallbacks {
   getState: () => GameState;
   getPhase: () => 'title' | 'playing' | 'paused';
-  onTick: (dt: number) => void;
+  onTick: (dt: number, playerCtx: PlayerSimContext) => void;
   onInteract: (target: InteractTarget) => void;
+  onAttackBasic: (playerPos: [number, number]) => void;
+  onSkill: (skillKey: CombatSkillKey, playerPos: [number, number]) => void;
   onNearbyChange: (target: InteractTarget | null) => void;
+  onWorldReady?: (api: WorldApi) => void;
 }
 
 interface PlotVisual {
@@ -1520,14 +1542,110 @@ export function mountSkyGreenhouseWorld(
     builtLandGroups[slotId] = g;
   };
 
+  // ── 8B. East Obsidian Bridge & Boss Citadel Arena ─────────────────────────
+  const obsidianMat = new THREE.MeshStandardMaterial({ color: '#212636', roughness: 0.78, metalness: 0.16 });
+  const basaltDarkMat = new THREE.MeshStandardMaterial({ color: '#141724', roughness: 0.85, metalness: 0.12 });
+  const runeVioletMat = new THREE.MeshStandardMaterial({
+    color: '#9f6dff',
+    emissive: '#8146ff',
+    emissiveIntensity: 0.72,
+    roughness: 0.3,
+  });
+
+  const citadelEnv = new THREE.Group();
+  const [acx, , acz] = BOSS_ARENA_CENTER;
+  const bridgeCenterX = (BOSS_BRIDGE_BOUNDS.minX + BOSS_BRIDGE_BOUNDS.maxX) * 0.5;
+  const bridgeCenterZ = (BOSS_BRIDGE_BOUNDS.minZ + BOSS_BRIDGE_BOUNDS.maxZ) * 0.5;
+  const bridgeWidthX = BOSS_BRIDGE_BOUNDS.maxX - BOSS_BRIDGE_BOUNDS.minX;
+  const bridgeDepthZ = BOSS_BRIDGE_BOUNDS.maxZ - BOSS_BRIDGE_BOUNDS.minZ;
+
+  const eastBridgeDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(bridgeWidthX + 1.5, 0.52, bridgeDepthZ),
+    obsidianMat,
+  );
+  eastBridgeDeck.position.set(bridgeCenterX, -0.26, bridgeCenterZ);
+  eastBridgeDeck.receiveShadow = !isSoftwareGl;
+  citadelEnv.add(eastBridgeDeck);
+
+  for (const cz of [BOSS_BRIDGE_BOUNDS.minZ + 0.35, BOSS_BRIDGE_BOUNDS.maxZ - 0.35]) {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(bridgeWidthX + 1.5, 0.36, 0.34), basaltDarkMat);
+    curb.position.set(bridgeCenterX, 0.16, cz);
+    citadelEnv.add(curb);
+    for (const bx of [26, 30, 34]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.1, 0.32), basaltDarkMat);
+      post.position.set(bx, 0.55, cz);
+      const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), runeVioletMat);
+      flame.position.set(bx, 1.32, cz);
+      citadelEnv.add(post, flame);
+    }
+  }
+
+  const arenaSize = BOSS_ARENA_HALF_SIZE * 2;
+  const citadelDeck = new THREE.Mesh(new THREE.BoxGeometry(arenaSize, 2.6, arenaSize), obsidianMat);
+  citadelDeck.position.set(acx, -1.3, acz);
+  citadelDeck.receiveShadow = !isSoftwareGl;
+  const citadelUnder = new THREE.Mesh(new THREE.ConeGeometry(arenaSize * 0.42, 7.2, 6), basaltDarkMat);
+  citadelUnder.rotation.x = Math.PI;
+  citadelUnder.position.set(acx, -5.8, acz);
+  const arenaFloorRing = new THREE.Mesh(
+    new THREE.RingGeometry(10.8, 11.45, 42),
+    new THREE.MeshBasicMaterial({ color: '#78e0ff', transparent: true, opacity: 0.38, side: THREE.DoubleSide }),
+  );
+  arenaFloorRing.rotation.x = -Math.PI / 2;
+  arenaFloorRing.position.set(acx, 0.04, acz);
+  citadelEnv.add(citadelDeck, citadelUnder, arenaFloorRing);
+
+  // 6 Obsidian Rune Pillars crowned with crystals around the arena perimeter
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+    const px = acx + Math.cos(a) * 12.2;
+    const pz = acz + Math.sin(a) * 12.2;
+    const pShaft = new THREE.Mesh(new THREE.BoxGeometry(1.3, 4.4, 1.3), basaltDarkMat);
+    pShaft.position.set(px, 2.2, pz);
+    const pCap = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.38, 1.6), obsidianMat);
+    pCap.position.set(px, 4.5, pz);
+    const pCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), runeVioletMat);
+    pCrystal.scale.set(0.7, 1.6, 0.7);
+    pCrystal.position.set(px, 5.4, pz);
+    citadelEnv.add(pShaft, pCap, pCrystal);
+  }
+
+  // Boss Summon Altar near Citadel West Entrance
+  const altarPos = new THREE.Vector3(38.2, 0, -17.0);
+  const altarGroup = new THREE.Group();
+  altarGroup.position.copy(altarPos);
+  const altarBase = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.95, 2.2), basaltDarkMat);
+  altarBase.position.y = 0.48;
+  const altarOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), runeVioletMat);
+  altarOrb.position.y = 1.65;
+  addDoubleSign(altarGroup, 2.8, 0.72, 0.16, 2.45, 0, 'BOSS CITADEL', 'Summon · Skills [Q][R][C]', 'slate');
+  const altarHit = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.8, 2.8), new THREE.MeshBasicMaterial({ visible: false }));
+  altarHit.position.y = 1.4;
+  altarGroup.add(altarBase, altarOrb, altarHit);
+  citadelEnv.add(altarGroup);
+  registerInteract(altarHit, { kind: 'bossAltar' }, altarPos, 3.8);
+
+  scene.add(citadelEnv);
+
   // ── 9. Articulated Gardener Player, Co-Op Partner Maya & Flying Pet ────────
+  interface CharacterRig {
+    group: THREE.Group;
+    leftLegPivot: THREE.Group;
+    rightLegPivot: THREE.Group;
+    leftArmPivot: THREE.Group;
+    rightArmPivot: THREE.Group;
+    wateringCanGroup: THREE.Group;
+    bladeGroup: THREE.Group;
+    aegisShieldMesh: THREE.Mesh;
+  }
+
   const buildCharacter = (
     shirtColor: string,
     apronColor: string,
     hatColor: string,
     ribbonColor: string,
-    hasWateringCan: boolean,
-  ): THREE.Group => {
+    hasTools: boolean,
+  ): CharacterRig => {
     const g = new THREE.Group();
     const shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.62, 16),
@@ -1541,13 +1659,18 @@ export function mountSkyGreenhouseWorld(
     const skinMat = new THREE.MeshStandardMaterial({ color: '#ffd9b8', roughness: 0.65 });
     const eyeMat = new THREE.MeshStandardMaterial({ color: '#1b241f', roughness: 0.3 });
 
-    for (const lx of [-0.15, 0.15]) {
-      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.28), bootMat);
-      boot.position.set(lx, 0.08, 0.03);
+    const buildLegPivot = (lx: number) => {
+      const hip = new THREE.Group();
+      hip.position.set(lx, 0.56, 0);
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), legMat);
-      leg.position.set(lx, 0.35, 0);
-      g.add(boot, leg);
-    }
+      leg.position.set(0, -0.21, 0);
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.28), bootMat);
+      boot.position.set(0, -0.48, 0.03);
+      hip.add(leg, boot);
+      return hip;
+    };
+    const leftLegPivot = buildLegPivot(-0.15);
+    const rightLegPivot = buildLegPivot(0.15);
 
     const torso = new THREE.Mesh(
       new THREE.CylinderGeometry(0.28, 0.32, 0.68, 12),
@@ -1563,14 +1686,29 @@ export function mountSkyGreenhouseWorld(
     apron.position.set(0, 0.82, 0.26);
 
     const armMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.72 });
+    const leftArmPivot = new THREE.Group();
+    leftArmPivot.position.set(-0.36, 1.06, 0.04);
     const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.32, 4, 8), armMat);
-    armL.position.set(-0.36, 0.88, 0.04);
-    armL.rotation.z = 0.18;
-    const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.32, 4, 8), armMat);
-    armR.position.set(0.36, 0.88, 0.08);
-    armR.rotation.z = -0.22;
+    armL.position.set(0, -0.18, 0);
+    armL.rotation.z = 0.14;
+    leftArmPivot.add(armL);
 
-    if (hasWateringCan) {
+    const rightArmPivot = new THREE.Group();
+    rightArmPivot.position.set(0.36, 1.06, 0.06);
+    const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.32, 4, 8), armMat);
+    armR.position.set(0, -0.18, 0);
+    armR.rotation.z = -0.16;
+    rightArmPivot.add(armR);
+
+    const wateringCanGroup = new THREE.Group();
+    wateringCanGroup.position.set(0.08, -0.44, 0.14);
+
+    const bladeGroup = new THREE.Group();
+    bladeGroup.position.set(0.05, -0.38, 0.16);
+    bladeGroup.visible = false;
+
+    if (hasTools) {
+      // Watering Can
       const canProfile = [
         new THREE.Vector2(0.01, -0.13),
         new THREE.Vector2(0.14, -0.13),
@@ -1579,22 +1717,47 @@ export function mountSkyGreenhouseWorld(
         new THREE.Vector2(0.11, 0.14),
       ];
       const canBody = new THREE.Mesh(new THREE.LatheGeometry(canProfile, 10), brassMat);
-      canBody.position.set(0.46, 0.62, 0.2);
-
       const spoutCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0.46, 0.55, 0.33),
-        new THREE.Vector3(0.46, 0.64, 0.44),
-        new THREE.Vector3(0.46, 0.74, 0.54),
+        new THREE.Vector3(0, -0.07, 0.13),
+        new THREE.Vector3(0, 0.02, 0.24),
+        new THREE.Vector3(0, 0.12, 0.34),
       ]);
       const canSpout = new THREE.Mesh(new THREE.TubeGeometry(spoutCurve, 6, 0.025, 6, false), copperMat);
       const roseHead = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.025, 0.05, 8), brassMat);
       roseHead.rotation.x = Math.PI / 3;
-      roseHead.position.set(0.46, 0.75, 0.56);
-
+      roseHead.position.set(0, 0.13, 0.36);
       const canHandle = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 5, 10, Math.PI), copperMat);
       canHandle.rotation.y = Math.PI / 2;
-      canHandle.position.set(0.46, 0.75, 0.2);
-      g.add(canBody, canSpout, roseHead, canHandle);
+      canHandle.position.set(0, 0.13, 0);
+      wateringCanGroup.add(canBody, canSpout, roseHead, canHandle);
+
+      // Procedural Celestial Blade (immediately visible, swapped by Tool_CelestialBlade.glb when loaded)
+      const fallbackBlade = new THREE.Group();
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.32, 8), woodDarkMat);
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.09, 0.14), brassMat);
+      guard.position.y = 0.18;
+      const gem = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.08, 0),
+        new THREE.MeshStandardMaterial({ color: '#58e2ff', emissive: '#38bdf8', emissiveIntensity: 0.7 }),
+      );
+      gem.position.y = 0.18;
+      const steel = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 1.08, 0.045),
+        new THREE.MeshStandardMaterial({ color: '#dceeff', emissive: '#64d2ff', emissiveIntensity: 0.22, metalness: 0.7, roughness: 0.2 }),
+      );
+      steel.position.y = 0.74;
+      const tip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.08, 0.26, 4),
+        new THREE.MeshStandardMaterial({ color: '#e6f6ff', emissive: '#58e2ff', emissiveIntensity: 0.35, metalness: 0.7, roughness: 0.2 }),
+      );
+      tip.rotation.y = Math.PI / 4;
+      tip.scale.set(1.2, 1, 0.45);
+      tip.position.y = 1.41;
+      fallbackBlade.add(grip, guard, gem, steel, tip);
+      fallbackBlade.rotation.x = Math.PI * 0.42;
+      bladeGroup.add(fallbackBlade);
+
+      rightArmPivot.add(wateringCanGroup, bladeGroup);
     }
 
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 14), skinMat);
@@ -1617,19 +1780,28 @@ export function mountSkyGreenhouseWorld(
     );
     ribbon.position.y = 1.81;
 
-    g.add(shadow, torso, apron, armL, armR, head, brim, crown, ribbon);
-    return g;
+    const aegisShieldMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1.18, 18, 14),
+      new THREE.MeshBasicMaterial({ color: '#4ff3e8', transparent: true, opacity: 0.28, wireframe: true }),
+    );
+    aegisShieldMesh.position.y = 1.02;
+    aegisShieldMesh.visible = false;
+
+    g.add(shadow, leftLegPivot, rightLegPivot, torso, apron, leftArmPivot, rightArmPivot, head, brim, crown, ribbon, aegisShieldMesh);
+    return { group: g, leftLegPivot, rightLegPivot, leftArmPivot, rightArmPivot, wateringCanGroup, bladeGroup, aegisShieldMesh };
   };
 
-  const playerMesh = buildCharacter('#2a7a52', '#f4efe3', '#e5c687', '#1d6342', true);
+  const playerRig = buildCharacter('#2a7a52', '#f4efe3', '#e5c687', '#1d6342', true);
+  const playerMesh = playerRig.group;
   playerMesh.position.set(0, 0, 5.5);
   scene.add(playerMesh);
 
-  const mayaMesh = buildCharacter('#b04d6c', '#faf6ec', '#f5efe2', '#9c4c63', false);
+  const mayaRig = buildCharacter('#b04d6c', '#faf6ec', '#f5efe2', '#9c4c63', false);
+  const mayaMesh = mayaRig.group;
   mayaMesh.position.set(9, 0, -40);
   scene.add(mayaMesh);
 
-  // Sculpted Anatomical Flying Dragon / Sky Companion Pet
+  // Sculpted Anatomical Flying Dragon / Sky Companion Pet (+ Pet_drake.glb rig)
   const petBodyMat = new THREE.MeshStandardMaterial({ color: '#dc96f0', roughness: 0.42, metalness: 0.1 });
   const petWingMat = new THREE.MeshStandardMaterial({ color: '#aa6ed2', roughness: 0.48, side: THREE.DoubleSide });
   const petAccentMat = new THREE.MeshStandardMaterial({
@@ -1639,14 +1811,363 @@ export function mountSkyGreenhouseWorld(
     roughness: 0.25,
   });
 
-  const { group: petGroup, petWingL, petWingR, petOuterWingL, petOuterWingR } = buildDragonVisual(
-    petBodyMat,
-    petWingMat,
-    petAccentMat,
-  );
+  const procPet = buildDragonVisual(petBodyMat, petWingMat, petAccentMat);
+  const petGroup = new THREE.Group();
+  petGroup.add(procPet.group);
   petGroup.visible = false;
   scene.add(petGroup);
+  let glbDrakeRig: {
+    group: THREE.Group;
+    wingL: THREE.Group | null;
+    wingR: THREE.Group | null;
+    tail: THREE.Group | null;
+  } | null = null;
   let lastPetKey: string | null = null;
+
+  // ── 9B. Articulated Raid Boss & Combat Telegraph / VFX Stage ──────────────
+  const bossGroup = new THREE.Group();
+  bossGroup.position.set(BOSS_ARENA_CENTER[0], 0, BOSS_ARENA_CENTER[2]);
+  scene.add(bossGroup);
+
+  const bossShadow = new THREE.Mesh(
+    new THREE.CircleGeometry(2.4, 20),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false }),
+  );
+  bossShadow.rotation.x = -Math.PI / 2;
+  bossShadow.position.y = 0.05;
+  bossGroup.add(bossShadow);
+
+  const bossHitMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.6, 2.8, 5.8, 12),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  bossHitMesh.position.y = 2.9;
+  bossGroup.add(bossHitMesh);
+  registerInteract(bossHitMesh, { kind: 'boss' }, new THREE.Vector3(acx, 0, acz), 8);
+
+  // Variant 1: Procedural Elder Crystal Golem (swapped seamlessly by Boss_crystal_golem.glb once loaded!)
+  const golemStoneMat = new THREE.MeshStandardMaterial({ color: '#455264', roughness: 0.72, metalness: 0.18 });
+  const golemCoreMat = new THREE.MeshStandardMaterial({ color: '#62e8ff', emissive: '#38bdf8', emissiveIntensity: 0.78, roughness: 0.2 });
+  const procGolemGroup = new THREE.Group();
+  const pgTorso = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5, 0), golemStoneMat);
+  pgTorso.scale.set(1.15, 1.35, 0.9);
+  pgTorso.position.y = 3.1;
+  const pgChestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.6, 0), golemCoreMat);
+  pgChestCore.position.set(0, 3.1, 0.95);
+  const pgHead = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 1.0), golemStoneMat);
+  pgHead.position.set(0, 4.7, 0.15);
+  const pgVisor = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.24, 0.15), golemCoreMat);
+  pgVisor.position.set(0, 4.72, 0.65);
+
+  const pgLLeg = new THREE.Group(); pgLLeg.position.set(-0.85, 1.85, 0);
+  const pgLLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.85, 0.95), golemStoneMat);
+  pgLLegMesh.position.y = -0.92; pgLLeg.add(pgLLegMesh);
+  const pgRLeg = new THREE.Group(); pgRLeg.position.set(0.85, 1.85, 0);
+  const pgRLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.85, 0.95), golemStoneMat);
+  pgRLegMesh.position.y = -0.92; pgRLeg.add(pgRLegMesh);
+
+  const pgLArm = new THREE.Group(); pgLArm.position.set(-1.95, 3.85, 0);
+  const pgLArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.82, 2.2, 0.82), golemStoneMat);
+  pgLArmMesh.position.y = -1.0;
+  const pgLSpire = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.25, 5), golemCoreMat);
+  pgLSpire.position.set(-0.2, 0.45, 0); pgLSpire.rotation.z = 0.35;
+  pgLArm.add(pgLArmMesh, pgLSpire);
+
+  const pgRArm = new THREE.Group(); pgRArm.position.set(1.95, 3.85, 0);
+  const pgRArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.82, 2.2, 0.82), golemStoneMat);
+  pgRArmMesh.position.y = -1.0;
+  const pgRSpire = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.25, 5), golemCoreMat);
+  pgRSpire.position.set(0.2, 0.45, 0); pgRSpire.rotation.z = -0.35;
+  const pgHammerStick = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2.6, 8), woodDarkMat);
+  pgHammerStick.rotation.x = Math.PI / 2; pgHammerStick.position.set(0, -1.95, 0.8);
+  const pgHammerHead = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 1.35), golemCoreMat);
+  pgHammerHead.position.set(0, -1.95, 2.05);
+  pgRArm.add(pgRArmMesh, pgRSpire, pgHammerStick, pgHammerHead);
+
+  procGolemGroup.add(pgTorso, pgChestCore, pgHead, pgVisor, pgLLeg, pgRLeg, pgLArm, pgRArm);
+  bossGroup.add(procGolemGroup);
+
+  interface GlbBossRig {
+    group: THREE.Group;
+    lArm: THREE.Group | null;
+    rArm: THREE.Group | null;
+    lLeg: THREE.Group | null;
+    rLeg: THREE.Group | null;
+    emissiveMeshes: THREE.MeshStandardMaterial[];
+  }
+  let glbGolemRig: GlbBossRig | null = null;
+
+  // Variant 2: Ignis Sky Wyrm Boss
+  const wyrmBodyMat = new THREE.MeshStandardMaterial({ color: '#b83226', roughness: 0.42, metalness: 0.16 });
+  const wyrmWingMat = new THREE.MeshStandardMaterial({ color: '#781f18', roughness: 0.48, side: THREE.DoubleSide });
+  const wyrmCoreMat = new THREE.MeshStandardMaterial({ color: '#ffb844', emissive: '#ff8a24', emissiveIntensity: 0.72, roughness: 0.25 });
+  const wyrmVisual = buildDragonVisual(wyrmBodyMat, wyrmWingMat, wyrmCoreMat);
+  wyrmVisual.group.scale.setScalar(2.6);
+  wyrmVisual.group.position.y = 2.8;
+  wyrmVisual.group.visible = false;
+  bossGroup.add(wyrmVisual.group);
+
+  // Variant 3: Void Aether Overlord Boss
+  const overlordGroup = new THREE.Group();
+  const ovMat = new THREE.MeshStandardMaterial({ color: '#2b1e48', roughness: 0.46, metalness: 0.25 });
+  const ovCoreMat = new THREE.MeshStandardMaterial({ color: '#cf8cff', emissive: '#a855f7', emissiveIntensity: 0.82, roughness: 0.2 });
+  const ovRobe = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3.6, 8), ovMat);
+  ovRobe.position.y = 1.9;
+  const ovCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), ovCoreMat);
+  ovCore.position.y = 3.2;
+  const ovCrown = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 10), ovMat);
+  ovCrown.position.y = 4.45;
+  const ovRing1 = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.1, 8, 28), ovCoreMat);
+  ovRing1.position.y = 3.2;
+  const ovRing2 = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.08, 8, 24), brassMat);
+  ovRing2.position.y = 3.2;
+  const ovLArm = new THREE.Group(); ovLArm.position.set(-1.35, 3.5, 0);
+  const ovLArmM = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.5, 0.45), ovMat); ovLArmM.position.y = -0.7;
+  ovLArm.add(ovLArmM);
+  const ovRArm = new THREE.Group(); ovRArm.position.set(1.35, 3.5, 0);
+  const ovRArmM = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.5, 0.45), ovMat); ovRArmM.position.y = -0.7;
+  const ovStaff = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.8, 8), brassMat);
+  ovStaff.rotation.x = Math.PI / 2; ovStaff.position.set(0, -1.2, 0.8);
+  const ovOrb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), ovCoreMat);
+  ovOrb.position.set(0, -1.2, 2.7);
+  ovRArm.add(ovRArmM, ovStaff, ovOrb);
+  overlordGroup.add(ovRobe, ovCore, ovCrown, ovRing1, ovRing2, ovLArm, ovRArm);
+  overlordGroup.visible = false;
+  bossGroup.add(overlordGroup);
+
+  // Boss Attack Telegraphs & Active Skill VFX Meshes
+  const tgOuterRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.86, 1.0, 40),
+    new THREE.MeshBasicMaterial({ color: '#ff4455', transparent: true, opacity: 0.78, side: THREE.DoubleSide }),
+  );
+  tgOuterRing.rotation.x = -Math.PI / 2;
+  tgOuterRing.visible = false;
+  scene.add(tgOuterRing);
+
+  const tgFillDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(1.0, 36),
+    new THREE.MeshBasicMaterial({ color: '#ff6b4a', transparent: true, opacity: 0.32, side: THREE.DoubleSide }),
+  );
+  tgFillDisc.rotation.x = -Math.PI / 2;
+  tgFillDisc.visible = false;
+  scene.add(tgFillDisc);
+
+  const eruptionRings: THREE.Mesh[] = Array.from({ length: 3 }, () => {
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(2.3, 3.1, 24),
+      new THREE.MeshBasicMaterial({ color: '#ff9632', transparent: true, opacity: 0.78, side: THREE.DoubleSide }),
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.visible = false;
+    scene.add(m);
+    return m;
+  });
+
+  const slashWaveMesh = new THREE.Mesh(
+    new THREE.TorusGeometry(2.8, 0.22, 8, 24, Math.PI * 1.15),
+    new THREE.MeshBasicMaterial({ color: '#4de4ff', transparent: true, opacity: 0.9 }),
+  );
+  slashWaveMesh.rotation.x = Math.PI / 2;
+  slashWaveMesh.visible = false;
+  scene.add(slashWaveMesh);
+
+  const starfallMeteors: THREE.Mesh[] = Array.from({ length: 3 }, () => {
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(0.7, 10, 10),
+      new THREE.MeshBasicMaterial({ color: '#ffd048', transparent: true, opacity: 0.92 }),
+    );
+    m.visible = false;
+    scene.add(m);
+    return m;
+  });
+
+  const petBoltGeo = new THREE.CylinderGeometry(0.08, 0.08, 1, 6);
+  petBoltGeo.rotateX(Math.PI / 2);
+  const petBoltMesh = new THREE.Mesh(
+    petBoltGeo,
+    new THREE.MeshBasicMaterial({ color: '#6ee7ff', transparent: true, opacity: 0.88 }),
+  );
+  petBoltMesh.visible = false;
+  scene.add(petBoltMesh);
+
+  // Async GLB Loader for real sculpted Blade, Boss Crystal Golem, and Night Drake
+  const gltfLoader = new GLTFLoader();
+
+  const attachNamesToPivot = (rootObj: THREE.Object3D, names: string[], pivotLocal: THREE.Vector3): THREE.Group | null => {
+    const matched: THREE.Object3D[] = [];
+    for (const n of names) {
+      const obj = rootObj.getObjectByName(n);
+      if (obj) matched.push(obj);
+    }
+    if (matched.length === 0) return null;
+    rootObj.updateMatrixWorld(true);
+    const pivot = new THREE.Group();
+    pivot.position.copy(pivotLocal);
+    rootObj.add(pivot);
+    pivot.updateMatrixWorld(true);
+    for (const m of matched) {
+      pivot.attach(m);
+    }
+    return pivot;
+  };
+
+  gltfLoader.load(
+    '/previews/results/Tool_CelestialBlade.glb',
+    (gltf) => {
+      if (disposed) return;
+      const model = gltf.scene;
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 0.01);
+      const sc = 1.65 / maxDim;
+      model.scale.setScalar(sc);
+      const box2 = new THREE.Box3().setFromObject(model);
+      const c2 = box2.getCenter(new THREE.Vector3());
+      model.position.set(-c2.x, -box2.min.y - 0.12, -c2.z);
+      const wrapper = new THREE.Group();
+      wrapper.add(model);
+      wrapper.rotation.x = Math.PI * 0.42;
+      playerRig.bladeGroup.clear();
+      playerRig.bladeGroup.add(wrapper);
+    },
+    undefined,
+    () => {},
+  );
+
+  gltfLoader.load(
+    '/previews/results/Boss_crystal_golem.glb',
+    (gltf) => {
+      if (disposed) return;
+      const model = gltf.scene;
+      model.rotation.y = Math.PI;
+      model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 0.01);
+      const sc = 5.2 / maxDim;
+      model.scale.setScalar(sc);
+      model.updateMatrixWorld(true);
+      const box2 = new THREE.Box3().setFromObject(model);
+      const c2 = box2.getCenter(new THREE.Vector3());
+      model.position.set(-c2.x, -box2.min.y, -c2.z);
+
+      const rigRoot = new THREE.Group();
+      rigRoot.add(model);
+      rigRoot.updateMatrixWorld(true);
+
+      const jointWorldPos = (name: string, fallback: THREE.Vector3, topBias = 0.25): THREE.Vector3 => {
+        const obj = rigRoot.getObjectByName(name);
+        if (!obj) return fallback;
+        const b = new THREE.Box3().setFromObject(obj);
+        const c = b.getCenter(new THREE.Vector3());
+        c.y += (b.max.y - b.min.y) * topBias;
+        return c;
+      };
+
+      const lArm = attachNamesToPivot(
+        rigRoot,
+        ['Pauldron_L', 'CrystalCluster_L', 'UpperArm_L', 'Forearm_L', 'Fist_L'],
+        jointWorldPos('UpperArm_L', new THREE.Vector3(-1.8, 3.8, 0)),
+      );
+      const rArm = attachNamesToPivot(
+        rigRoot,
+        ['Pauldron_R', 'CrystalCluster_R', 'UpperArm_R', 'Forearm_R', 'Fist_R', 'HammerHandle', 'HammerHead'],
+        jointWorldPos('UpperArm_R', new THREE.Vector3(1.8, 3.8, 0)),
+      );
+      const lLeg = attachNamesToPivot(
+        rigRoot,
+        ['Thigh_L', 'Knee_L', 'Shin_L', 'Foot_L'],
+        jointWorldPos('Thigh_L', new THREE.Vector3(-0.85, 1.8, 0)),
+      );
+      const rLeg = attachNamesToPivot(
+        rigRoot,
+        ['Thigh_R', 'Knee_R', 'Shin_R', 'Foot_R'],
+        jointWorldPos('Thigh_R', new THREE.Vector3(0.85, 1.8, 0)),
+      );
+
+      const emissiveMeshes: THREE.MeshStandardMaterial[] = [];
+      rigRoot.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          const mat = (child as THREE.Mesh).material;
+          if (mat && (mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+            emissiveMeshes.push(mat as THREE.MeshStandardMaterial);
+          }
+        }
+      });
+
+      rigRoot.visible = false;
+      bossGroup.add(rigRoot);
+      glbGolemRig = { group: rigRoot, lArm, rArm, lLeg, rLeg, emissiveMeshes };
+    },
+    undefined,
+    () => {},
+  );
+
+  gltfLoader.load(
+    '/previews/results/Pet_drake.glb',
+    (gltf) => {
+      if (disposed) return;
+      const model = gltf.scene;
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 0.01);
+      const sc = 2.0 / maxDim;
+      model.scale.setScalar(sc);
+      model.updateMatrixWorld(true);
+      const box2 = new THREE.Box3().setFromObject(model);
+      const c2 = box2.getCenter(new THREE.Vector3());
+      model.position.set(-c2.x, -c2.y, -c2.z);
+
+      const rigRoot = new THREE.Group();
+      rigRoot.add(model);
+      rigRoot.updateMatrixWorld(true);
+
+      const findPivot = (name: string, fallback: THREE.Vector3, innerXShift = 0): THREE.Vector3 => {
+        const obj = rigRoot.getObjectByName(name);
+        if (!obj) return fallback;
+        const b = new THREE.Box3().setFromObject(obj);
+        const c = b.getCenter(new THREE.Vector3());
+        c.x += (b.max.x - b.min.x) * innerXShift;
+        return c;
+      };
+
+      const wingL = attachNamesToPivot(rigRoot, ['Wing_L'], findPivot('Wing_L', new THREE.Vector3(-0.3, 0.2, 0), 0.35));
+      const wingR = attachNamesToPivot(rigRoot, ['Wing_R'], findPivot('Wing_R', new THREE.Vector3(0.3, 0.2, 0), -0.35));
+      const tail = attachNamesToPivot(rigRoot, ['Tail', 'Tail_Spade'], findPivot('Tail', new THREE.Vector3(0, 0, -0.45), 0));
+
+      rigRoot.visible = false;
+      petGroup.add(rigRoot);
+      glbDrakeRig = { group: rigRoot, wingL, wingR, tail };
+    },
+    undefined,
+    () => {},
+  );
+
+  let lastAnimSeq = -1;
+  let swordSwingAnim = 0;
+  let slashVfxTimer = 0;
+  let slashVfxPos = new THREE.Vector3();
+  let starfallVfxTimer = 0;
+  let starfallTargetPos = new THREE.Vector3();
+  let walkPhase = 0;
+  let cameraTrauma = 0;
+  let lastRespawnSeq = 0;
+  let lastSlamTriggeredAt = -99;
+  let lastHurtTriggeredAt = -99;
+  let lastPetBoltTriggeredAt = -99;
+  let prevBossX = BOSS_ARENA_CENTER[0];
+  let prevBossZ = BOSS_ARENA_CENTER[2];
+  let bossWalkPhase = 0;
+
+  if (callbacks.onWorldReady) {
+    callbacks.onWorldReady({
+      warpToBossArena: () => {
+        playerMesh.position.set(37.5, 0, -17.0);
+        playerVelY.val = 0;
+        playerGrounded.val = true;
+      },
+    });
+  }
 
   // ── 10. Ambient Swallowtail Butterflies ───────────────────────────────────
   const createButterflyWingGeo = (side: -1 | 1): THREE.BufferGeometry => {
@@ -1749,13 +2270,33 @@ export function mountSkyGreenhouseWorld(
 
   const onKeyDown = (e: KeyboardEvent) => {
     keys.add(e.code);
-    if (e.code === 'Space' && callbacks.getPhase() === 'playing' && playerGrounded.val) {
+    if (callbacks.getPhase() !== 'playing') return;
+    if (e.code === 'Space' && playerGrounded.val) {
       playerVelY.val = 9.5;
       playerGrounded.val = false;
-    }
-    if (e.code === 'KeyE' && callbacks.getPhase() === 'playing') {
+    } else if (e.code === 'KeyE') {
       const near = findNearestAnchor();
       if (near) callbacks.onInteract(near);
+    } else if (e.code === 'KeyF') {
+      callbacks.onAttackBasic([playerMesh.position.x, playerMesh.position.z]);
+    } else if (e.code === 'KeyQ') {
+      callbacks.onSkill('slash', [playerMesh.position.x, playerMesh.position.z]);
+    } else if (e.code === 'KeyR') {
+      callbacks.onSkill('starfall', [playerMesh.position.x, playerMesh.position.z]);
+    } else if (e.code === 'KeyC') {
+      const prevDash = callbacks.getState().skillCooldowns.dash ?? 0;
+      const elapsed = callbacks.getState().elapsed;
+      callbacks.onSkill('dash', [playerMesh.position.x, playerMesh.position.z]);
+      if (elapsed >= prevDash) {
+        const dashDirX = Math.sin(playerMesh.rotation.y);
+        const dashDirZ = Math.cos(playerMesh.rotation.y);
+        const nextX = playerMesh.position.x + dashDirX * 3.8;
+        const nextZ = playerMesh.position.z + dashDirZ * 3.8;
+        if (canStandAt(nextX, nextZ, callbacks.getState().ownedLand)) {
+          playerMesh.position.x = nextX;
+          playerMesh.position.z = nextZ;
+        }
+      }
     }
   };
   const onKeyUp = (e: KeyboardEvent) => keys.delete(e.code);
@@ -1784,6 +2325,21 @@ export function mountSkyGreenhouseWorld(
   const canStandAt = (x: number, z: number, ownedLand: string[]): boolean => {
     if (Math.hypot(x + 19.0, z + 5.8) < 2.2) return false;
     if (x >= -24.5 && x <= 24.5 && z >= -22.5 && z <= 22.5) return true;
+    // East Obsidian Bridge + Boss Citadel Arena
+    if (
+      x >= BOSS_BRIDGE_BOUNDS.minX - 0.5 &&
+      x <= BOSS_BRIDGE_BOUNDS.maxX + 0.5 &&
+      z >= BOSS_BRIDGE_BOUNDS.minZ + 0.4 &&
+      z <= BOSS_BRIDGE_BOUNDS.maxZ - 0.4
+    ) {
+      return true;
+    }
+    if (
+      Math.abs(x - BOSS_ARENA_CENTER[0]) <= BOSS_ARENA_HALF_SIZE - 0.6 &&
+      Math.abs(z - BOSS_ARENA_CENTER[2]) <= BOSS_ARENA_HALF_SIZE - 0.6
+    ) {
+      return true;
+    }
     if (x >= -4.2 && x <= 4.2 && z >= 14 && z <= 30) return true;
     if (x >= -8.2 && x <= 8.2 && z >= 27.5 && z <= 39.5) return true;
     if (x >= -3.2 && x <= 3.2 && z >= -34 && z <= -18) return true;
@@ -1898,12 +2454,25 @@ export function mountSkyGreenhouseWorld(
     const phase = callbacks.getPhase();
 
     if (phase === 'playing') {
-      callbacks.onTick(dt);
+      callbacks.onTick(dt, {
+        x: playerMesh.position.x,
+        y: playerMesh.position.y,
+        z: playerMesh.position.z,
+      });
     }
 
     const state = callbacks.getState();
 
-    // Player movement
+    // Handle defeat respawn back to Sky Conservatory safely
+    if (state.playerRespawnSeq !== lastRespawnSeq) {
+      lastRespawnSeq = state.playerRespawnSeq;
+      playerMesh.position.set(0, 0, 5.5);
+      playerVelY.val = 0;
+      playerGrounded.val = true;
+    }
+
+    // Player movement & distance-synced limb swing
+    let movingDist = 0;
     if (phase === 'playing') {
       let mx = 0;
       let mz = 0;
@@ -1920,17 +2489,20 @@ export function mountSkyGreenhouseWorld(
         const sinY = Math.sin(yawOffset);
         const wx = mx * cosY + mz * sinY;
         const wz = -mx * sinY + mz * cosY;
-        const speed = 13.5;
-        const nextX = playerMesh.position.x + wx * speed * dt;
-        const nextZ = playerMesh.position.z + wz * speed * dt;
+        const speed = state.shieldUntil > state.elapsed ? 16.5 : 13.5;
+        const prevPx = playerMesh.position.x;
+        const prevPz = playerMesh.position.z;
+        const nextX = prevPx + wx * speed * dt;
+        const nextZ = prevPz + wz * speed * dt;
         if (canStandAt(nextX, nextZ, state.ownedLand)) {
           playerMesh.position.x = nextX;
           playerMesh.position.z = nextZ;
-        } else if (canStandAt(nextX, playerMesh.position.z, state.ownedLand)) {
+        } else if (canStandAt(nextX, prevPz, state.ownedLand)) {
           playerMesh.position.x = nextX;
-        } else if (canStandAt(playerMesh.position.x, nextZ, state.ownedLand)) {
+        } else if (canStandAt(prevPx, nextZ, state.ownedLand)) {
           playerMesh.position.z = nextZ;
         }
+        movingDist = Math.hypot(playerMesh.position.x - prevPx, playerMesh.position.z - prevPz);
         playerMesh.rotation.y = Math.atan2(wx, wz);
       }
 
@@ -1952,11 +2524,199 @@ export function mountSkyGreenhouseWorld(
       }
     }
 
+    // Trigger combat swing / VFX / camera trauma on new attacks or boss slams
+    if (state.boss.lastSkillSeq !== lastAnimSeq) {
+      lastAnimSeq = state.boss.lastSkillSeq;
+      swordSwingAnim = 0.34;
+      cameraTrauma = Math.min(1, cameraTrauma + (state.boss.lastSkillKind === 'starfall' ? 0.55 : 0.3));
+      if (state.boss.lastSkillKind === 'slash' || state.boss.lastSkillKind === 'basic') {
+        slashVfxTimer = 0.28;
+        slashVfxPos.set(state.boss.lastSkillX, 2.2, state.boss.lastSkillZ);
+      } else if (state.boss.lastSkillKind === 'starfall') {
+        starfallVfxTimer = 0.45;
+        starfallTargetPos.set(state.boss.lastSkillX, 0, state.boss.lastSkillZ);
+      }
+    }
+    if (state.boss.lastSlamAt !== lastSlamTriggeredAt && state.boss.lastSlamAt > 0) {
+      lastSlamTriggeredAt = state.boss.lastSlamAt;
+      cameraTrauma = Math.min(1, cameraTrauma + 0.45);
+      for (let p = 0; p < 14; p++) {
+        const a = (p / 14) * Math.PI * 2;
+        spawnParticle(state.boss.x, 0.8, state.boss.z, Math.cos(a) * 6, 4.5, Math.sin(a) * 6, '#ff6a4d', 0.55, 0.7);
+      }
+    }
+    if (state.playerHurtAt !== lastHurtTriggeredAt && state.playerHurtAt > 0) {
+      lastHurtTriggeredAt = state.playerHurtAt;
+      cameraTrauma = Math.min(1, cameraTrauma + 0.6);
+    }
+
+    // Animate player legs & arms (walk stride + sword swing + Aegis Barrier + tool auto-swap)
+    walkPhase += movingDist * 2.3;
+    const legSwing = movingDist > 0.002 ? Math.sin(walkPhase) * 0.62 : 0;
+    playerRig.leftLegPivot.rotation.x = legSwing;
+    playerRig.rightLegPivot.rotation.x = -legSwing;
+    playerRig.leftArmPivot.rotation.x = -legSwing * 0.7;
+
+    const inCombatZone = playerMesh.position.x >= 24.5 && playerMesh.position.z <= -6;
+    const recentStrike = state.elapsed - state.boss.lastStrikeAt < 2.6;
+    const holdBlade = inCombatZone || recentStrike;
+    playerRig.bladeGroup.visible = holdBlade;
+    playerRig.wateringCanGroup.visible = !holdBlade;
+    playerRig.aegisShieldMesh.visible = state.shieldUntil > state.elapsed;
+    if (playerRig.aegisShieldMesh.visible) {
+      playerRig.aegisShieldMesh.rotation.y += dt * 2.4;
+    }
+
+    if (swordSwingAnim > 0) {
+      swordSwingAnim = Math.max(0, swordSwingAnim - dt);
+      const u = 1 - swordSwingAnim / 0.34;
+      const swingCurve = u < 0.3 ? -u * 4.5 : -1.35 + (u - 0.3) * 3.8;
+      playerRig.rightArmPivot.rotation.x = swingCurve;
+    } else {
+      playerRig.rightArmPivot.rotation.x = legSwing * 0.65;
+    }
+
     // Co-Op partner Maya patrols gently near Trade Post
     const t = now * 0.001;
     mayaMesh.position.x = 9 + Math.sin(t * 0.55) * 2.2;
     mayaMesh.position.z = -38 + Math.cos(t * 0.45) * 2.4;
     mayaMesh.rotation.y = Math.sin(t * 0.55) * 0.5;
+    mayaRig.leftLegPivot.rotation.x = Math.sin(t * 3.2) * 0.32;
+    mayaRig.rightLegPivot.rotation.x = -Math.sin(t * 3.2) * 0.32;
+
+    // ── Animate East Citadel Boss (GLB Golem / Ignis Wyrm / Void Overlord) ──
+    const bState = state.boss;
+    const bossCfg = BOSSES[bState.id] ?? BOSSES.crystal_golem;
+    bossGroup.visible = bState.active;
+    if (bState.active) {
+      bossGroup.position.set(bState.x, 0, bState.z);
+      bossGroup.rotation.y = bState.yaw;
+
+      const bStepDist = Math.hypot(bState.x - prevBossX, bState.z - prevBossZ);
+      prevBossX = bState.x;
+      prevBossZ = bState.z;
+      bossWalkPhase += bStepDist > 0.002 ? bStepDist * 1.45 : dt * 1.8;
+
+      const isWindingSlam = bState.telegraph?.kind === 'slam';
+      const armWalkSwing = bStepDist > 0.002 ? Math.sin(bossWalkPhase) * 0.55 : Math.sin(t * 2.2) * 0.16;
+      const armPitchL = isWindingSlam ? -1.85 : armWalkSwing;
+      const armPitchR = isWindingSlam ? -1.85 : -armWalkSwing;
+      const legWalkSwing = bStepDist > 0.002 ? Math.sin(bossWalkPhase) * 0.48 : 0;
+
+      const useGlbGolem = bState.id === 'crystal_golem' && glbGolemRig !== null;
+      if (glbGolemRig) glbGolemRig.group.visible = useGlbGolem;
+      procGolemGroup.visible = bState.id === 'crystal_golem' && !useGlbGolem;
+      wyrmVisual.group.visible = bState.id === 'ignis_wyrm';
+      overlordGroup.visible = bState.id === 'void_overlord';
+
+      if (useGlbGolem && glbGolemRig) {
+        if (glbGolemRig.lArm) glbGolemRig.lArm.rotation.x = armPitchL;
+        if (glbGolemRig.rArm) glbGolemRig.rArm.rotation.x = armPitchR;
+        if (glbGolemRig.lLeg) glbGolemRig.lLeg.rotation.x = -legWalkSwing;
+        if (glbGolemRig.rLeg) glbGolemRig.rLeg.rotation.x = legWalkSwing;
+        const hitFlash = state.elapsed - bState.lastHitAt < 0.16 ? 1.4 : bState.phase2 ? 0.55 : 0.2;
+        for (const m of glbGolemRig.emissiveMeshes) {
+          m.emissiveIntensity = Math.max(m.emissiveIntensity > 0 ? 0.2 : 0, hitFlash);
+        }
+      } else if (procGolemGroup.visible) {
+        pgLArm.rotation.x = armPitchL;
+        pgRArm.rotation.x = armPitchR;
+        pgLLeg.rotation.x = -legWalkSwing;
+        pgRLeg.rotation.x = legWalkSwing;
+      } else if (wyrmVisual.group.visible) {
+        wyrmVisual.group.position.y = 2.8 + Math.sin(t * 3.1) * 0.45;
+        const wFlap = Math.sin(t * 6.5) * 0.48;
+        wyrmVisual.petWingL.rotation.z = wFlap;
+        wyrmVisual.petWingR.rotation.z = -wFlap;
+        wyrmVisual.petOuterWingL.rotation.z = Math.sin(t * 6.5 - 0.6) * 0.35;
+        wyrmVisual.petOuterWingR.rotation.z = -Math.sin(t * 6.5 - 0.6) * 0.35;
+      } else if (overlordGroup.visible) {
+        overlordGroup.position.y = Math.sin(t * 2.5) * 0.35;
+        ovRing1.rotation.x = t * 1.4;
+        ovRing1.rotation.y = t * 0.9;
+        ovRing2.rotation.z = -t * 1.7;
+        ovLArm.rotation.x = armPitchL;
+        ovRArm.rotation.x = armPitchR;
+      }
+    }
+
+    // Telegraph Ground Rings
+    const tg = bState.telegraph;
+    if (tg && bState.active) {
+      const dur = Math.max(0.1, tg.firesAt - tg.startedAt);
+      const prog = THREE.MathUtils.clamp((state.elapsed - tg.startedAt) / dur, 0, 1);
+      if (tg.kind === 'eruption' && tg.spots) {
+        tgOuterRing.visible = false;
+        tgFillDisc.visible = false;
+        eruptionRings.forEach((er, idx) => {
+          const sp = tg.spots?.[idx];
+          if (sp) {
+            er.visible = true;
+            er.position.set(sp[0], 0.08, sp[1]);
+            er.scale.setScalar(0.5 + prog * 0.55);
+          } else {
+            er.visible = false;
+          }
+        });
+      } else {
+        eruptionRings.forEach((er) => (er.visible = false));
+        const col = tg.kind === 'nova' ? '#b855ff' : '#ff4455';
+        tgOuterRing.visible = true;
+        tgOuterRing.position.set(tg.x, 0.08, tg.z);
+        tgOuterRing.scale.setScalar(tg.radius);
+        (tgOuterRing.material as THREE.MeshBasicMaterial).color.set(col);
+        tgFillDisc.visible = true;
+        tgFillDisc.position.set(tg.x, 0.07, tg.z);
+        tgFillDisc.scale.setScalar(Math.max(0.2, tg.radius * prog));
+        (tgFillDisc.material as THREE.MeshBasicMaterial).color.set(col);
+      }
+    } else {
+      tgOuterRing.visible = false;
+      tgFillDisc.visible = false;
+      eruptionRings.forEach((er) => (er.visible = false));
+    }
+
+    // Crescent Slash / Starfall / Pet Bolt VFX
+    if (slashVfxTimer > 0) {
+      slashVfxTimer = Math.max(0, slashVfxTimer - dt);
+      const frac = 1 - slashVfxTimer / 0.28;
+      slashWaveMesh.visible = true;
+      slashWaveMesh.position.copy(slashVfxPos);
+      slashWaveMesh.scale.setScalar(0.7 + frac * 1.45);
+      slashWaveMesh.rotation.z = playerMesh.rotation.y + frac * 2.2;
+      (slashWaveMesh.material as THREE.MeshBasicMaterial).opacity = 1 - frac;
+    } else {
+      slashWaveMesh.visible = false;
+    }
+
+    if (starfallVfxTimer > 0) {
+      starfallVfxTimer = Math.max(0, starfallVfxTimer - dt);
+      const frac = 1 - starfallVfxTimer / 0.45;
+      starfallMeteors.forEach((m, idx) => {
+        m.visible = true;
+        const ox = (idx - 1) * 2.4;
+        const oz = (idx % 2 === 0 ? 1 : -1) * 1.6;
+        m.position.set(starfallTargetPos.x + ox, THREE.MathUtils.lerp(18, 0.6, frac), starfallTargetPos.z + oz);
+        (m.material as THREE.MeshBasicMaterial).opacity = frac > 0.85 ? (1 - frac) * 6 : 0.95;
+      });
+    } else {
+      starfallMeteors.forEach((m) => (m.visible = false));
+    }
+
+    // Companion Pet Bolt Visual
+    if (bState.lastPetBoltAt !== lastPetBoltTriggeredAt && bState.active && state.activePet) {
+      lastPetBoltTriggeredAt = bState.lastPetBoltAt;
+      petBoltMesh.visible = true;
+      _vec3A.copy(petGroup.position);
+      _vec3B.set(bState.x, 2.8, bState.z);
+      const d = _vec3A.distanceTo(_vec3B);
+      petBoltMesh.position.copy(_vec3A).lerp(_vec3B, 0.5);
+      petBoltMesh.scale.set(1, 1, Math.max(0.5, d));
+      petBoltMesh.lookAt(_vec3B);
+      (petBoltMesh.material as THREE.MeshBasicMaterial).color.set(bossCfg.coreColor);
+    } else if (petBoltMesh.visible && state.elapsed - bState.lastPetBoltAt > 0.22) {
+      petBoltMesh.visible = false;
+    }
 
     // Update plots visually
     for (const pv of plotVisuals) {
@@ -2029,11 +2789,15 @@ export function mountSkyGreenhouseWorld(
       ensureLandRegion(id);
     }
 
-    // Active flying companion pet (2-joint phalanx wingbeat + banking flight)
+    // Active flying companion pet (custom Pet_drake.glb with flapping Wing_L/Wing_R + procedural flyers)
     if (state.activePet) {
       const petCfg = PETS.find((p) => p.key === state.activePet);
       if (petCfg) {
         petGroup.visible = true;
+        const useGlbDrake = petCfg.key === 'drake' && glbDrakeRig !== null;
+        procPet.group.visible = !useGlbDrake;
+        if (glbDrakeRig) glbDrakeRig.group.visible = useGlbDrake;
+
         if (lastPetKey !== petCfg.key) {
           lastPetKey = petCfg.key;
           const accentHex =
@@ -2063,10 +2827,16 @@ export function mountSkyGreenhouseWorld(
         petGroup.rotation.z = Math.sin(t * 3.5) * 0.14;
         const flap = Math.sin(t * 9.5) * 0.52;
         const outerLag = Math.sin(t * 9.5 - 0.7) * 0.42;
-        petWingL.rotation.z = flap;
-        petWingR.rotation.z = -flap;
-        petOuterWingL.rotation.z = outerLag;
-        petOuterWingR.rotation.z = -outerLag;
+        if (useGlbDrake && glbDrakeRig) {
+          if (glbDrakeRig.wingL) glbDrakeRig.wingL.rotation.z = flap;
+          if (glbDrakeRig.wingR) glbDrakeRig.wingR.rotation.z = -flap;
+          if (glbDrakeRig.tail) glbDrakeRig.tail.rotation.y = Math.sin(t * 6.0) * 0.25;
+        } else {
+          procPet.petWingL.rotation.z = flap;
+          procPet.petWingR.rotation.z = -flap;
+          procPet.petOuterWingL.rotation.z = outerLag;
+          procPet.petOuterWingR.rotation.z = -outerLag;
+        }
       }
     } else {
       petGroup.visible = false;
@@ -2225,11 +2995,15 @@ export function mountSkyGreenhouseWorld(
       camera.position.lerp(_vec3A, 1 - Math.exp(-3 * dt));
       camera.lookAt(0, 2.4, 1.5);
     } else {
+      cameraTrauma = Math.max(0, cameraTrauma - dt * 1.8);
+      const shake = cameraTrauma * cameraTrauma * 0.48;
+      const sx = shake > 0.002 ? Math.sin(t * 58) * shake : 0;
+      const sy = shake > 0.002 ? Math.cos(t * 47) * shake * 0.7 : 0;
       const dist = 20 * camZoom;
       const height = 13.5 * camZoom;
       _vec3A.set(
-        playerMesh.position.x + Math.sin(yawOffset) * dist,
-        playerMesh.position.y + height,
+        playerMesh.position.x + Math.sin(yawOffset) * dist + sx,
+        playerMesh.position.y + height + sy,
         playerMesh.position.z + Math.cos(yawOffset) * dist,
       );
       camera.position.x = THREE.MathUtils.damp(camera.position.x, _vec3A.x, 7, dt);

@@ -36,6 +36,7 @@ local REMOTE_NAMES: { string } = {
 	"SellOre",
 	"CraftItem",
 	"AttackBoss",
+	"UseCombatSkill",
 	"SpawnBoss",
 	"VisitPlayer",
 	"TeleportZone",
