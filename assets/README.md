@@ -36,8 +36,8 @@ generate an interactive Three.js preview → review → commit.
 
 ## Queue (core loop order)
 
-1. ✅ **Watering Can** — `Tool_WateringCan.glb` (+ T1/T7/T21/T25 variants) — awaiting review
-2. Garden Plot + Sunberry (3 growth stages)
+1. ✅ **Watering Can** — `Tool_WateringCan.glb` (+ T1/T7/T21/T25 variants) — committed `c8b60c8`
+2. 🔨 **Garden Plot + Sunberry** (3 stages + Golden/Galaxy) — built, awaiting review
 3. Harvest Basket
 4. Sky Pickaxe
 5. Celestial Blade (upgrade existing GLB)
