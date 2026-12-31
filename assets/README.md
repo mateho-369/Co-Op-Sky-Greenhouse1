@@ -38,8 +38,8 @@ generate an interactive Three.js preview → review → commit.
 
 1. ✅ **Watering Can** — `Tool_WateringCan.glb` (+ T1/T7/T21/T25 variants) — committed `c8b60c8`
 2. ✅ **Garden Plot + Sunberry** (3 stages + Golden/Galaxy) — committed `d159638`
-3. 🔨 **Harvest Basket** — `Tool_HarvestBasket.glb` (+ T1/T7/T21/T25) — built, awaiting review
-4. Sky Pickaxe
+3. ✅ **Harvest Basket** — `Tool_HarvestBasket.glb` (+ T1/T7/T21/T25) — committed `9d6b27d`
+4. 🔨 **Sky Pickaxe** — `Tool_SkyPickaxe.glb` (+ T1/T7/T21/T25) — built, awaiting review
 5. Celestial Blade (upgrade existing GLB)
 6. Conservatory
 7. Remaining crops → houses → lands → ores/relics → pets → bosses → environment kits

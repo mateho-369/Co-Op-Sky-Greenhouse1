@@ -125,6 +125,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 /* Embedded snapshot of Tool_WateringCan.glb so this single HTML file also
    works when opened directly. When served from the repo it prefers the live
@@ -150,6 +151,9 @@ renderer.toneMappingExposure = 1.05;
 stage.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
+/* image-based lighting so high-metalness tier materials (silver/gold) read correctly instead of black */
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.fog = new THREE.Fog(0xcfe9fb, 14, 30);
 
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
@@ -273,8 +277,7 @@ async function init(){
   model.traverse(o=>{
     if (o.isMesh){
       o.castShadow = true; o.receiveShadow = false;
-      o.material = Array.isArray(o.material) ? o.material : [o.material];
-      o.material.forEach(m=>{ if (m && m.name) matsByName[m.name] = m; });
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m=>{ if (m && m.name) matsByName[m.name] = m; });
       if (o.name === 'RoseFace') roseFace = o;
     }
   });
